@@ -42,6 +42,7 @@ fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
         400 => "Bad Request",
+        403 => "Forbidden",
         404 => "Not Found",
         413 => "Payload Too Large",
         _ => "Unsupported Media Type",
@@ -92,7 +93,7 @@ fn status(node: &Node) -> Value {
         "height": chain.height(), "next_bits": chain.next_bits(), "tip": to_hex(&chain.tip_hash()),
         "work": chain.work().to_string(), "subsidy": chain.subsidy(chain.height() + 1),
         "peers": *lock(&node.peers), "mempool": lock(&node.pool).len(),
-        "mining": node.mining.load(Ordering::SeqCst), "wallets": infos.len(),
+        "mining": node.mining.load(Ordering::SeqCst), "wallets": infos.len(), "public": node.public,
         "address": me.map(|i| to_hex(&i.1)), "bech32": me.map(|i| address::encode(&i.1)),
         "scheme": me.map(|i| format!("{:?}", i.2)),
         "balance": acc.map(|a| a.balance), "remaining_keys": me.and_then(|i| i.3),
@@ -224,7 +225,22 @@ fn peer(node: &Node, req: PeerReq) -> Value {
     json!({ "added": added, "reachable": reachable, "synced": synced })
 }
 
+/// Wallet, mining and peer controls: available on private nodes, disabled on public ones.
+fn is_private_endpoint(method: &str, path: &str) -> bool {
+    matches!(
+        (method, path),
+        ("GET", "/api/wallets")
+            | (
+                "POST",
+                "/api/wallets" | "/api/wallets/select" | "/api/mining" | "/api/mine" | "/api/send" | "/api/peer"
+            )
+    )
+}
+
 fn api(node: &Arc<Node>, method: &str, path: &str, query: &str, body: &[u8]) -> Result<Value> {
+    if node.public && is_private_endpoint(method, path) {
+        return Err(Error::Forbidden);
+    }
     match (method, path) {
         ("GET", "/api/status") => Ok(status(node)),
         ("GET", "/api/blocks") => {
@@ -313,6 +329,7 @@ pub fn route(node: &Arc<Node>, method: &str, target: &str, json_body: bool, body
     match api(node, method, path, query, body) {
         Ok(v) => json_resp(200, &v),
         Err(Error::Net("not found")) => err_resp(404, "not found"),
+        Err(Error::Forbidden) => err_resp(403, &Error::Forbidden.to_string()),
         Err(e) => err_resp(400, &e.to_string()),
     }
 }

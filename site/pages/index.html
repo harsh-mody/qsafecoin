@@ -1,0 +1,34 @@
+<!-- title: QSafe Coin: quantum-resistant peer-to-peer money | desc: Open-source digital money with Bitcoin's design and a signature scheme a quantum computer cannot forge. Download, mine and send in minutes. -->
+<div class="hero">
+  <span class="pill">Open source &middot; experimental</span>
+  <h1>Digital money a quantum computer can't forge</h1>
+  <p class="lead">QSafe Coin keeps Bitcoin's proof-of-work, 21&nbsp;million cap and halving schedule, and replaces the elliptic-curve signatures that quantum computers break with hash-based ones that they don't.</p>
+  <a class="btn p" href="download.html">Download</a><a class="btn" href="get-started.html">Get started in 2 minutes</a><a class="btn" href="whitepaper.html">Read the white paper</a>
+</div>
+
+<pre><code>$ qsafecoin start
+node listening on http://127.0.0.1:8333
+wallet:  qsc1xr532zk7vvtaf06hy6enl9lzfshfhf3dnzfpgjjsxpc2cmeklc8qjjgw88
+network: following 1 peer(s)
+mining: on  (rewards go to your wallet)</code></pre>
+
+<div class="grid">
+  <div class="card"><h3>Quantum-resistant</h3><p>Ownership is proven with hash-based one-time signatures under a Merkle tree, or NIST's ML-DSA. Shor's algorithm has no elliptic curve to attack, and no public key is revealed until you spend.</p></div>
+  <div class="card"><h3>Bitcoin's economics</h3><p>50&nbsp;QSC block reward, halving every 210,000 blocks, a 21&nbsp;million cap, no premine. The same proof-of-work, the same longest-chain rule.</p></div>
+  <div class="card"><h3>One command to join</h3><p><code>qsafecoin start</code> creates a wallet, connects to the network, starts mining and opens a web wallet. Works from behind a home router: no port forwarding.</p></div>
+  <div class="card"><h3>Pay with QR codes</h3><p>Show a QR to get paid; scan one with your webcam or <code>qsafecoin send --qr</code> to pay. Addresses are checksummed (<code>qsc1…</code>) so typos are caught.</p></div>
+  <div class="card"><h3>Mine from the command line</h3><p>Run <code>qsafecoin miner</code> against any node and every core goes to work. Rewards land in your own wallet.</p></div>
+  <div class="card"><h3>Read the code</h3><p>About 2,800 lines of Rust, 77 tests, 100% line coverage, and a <a href="whitepaper.html">white paper</a> that explains every design choice, including the weaknesses.</p></div>
+</div>
+
+<h2>How it works</h2>
+<ol class="steps">
+  <li><h3>Get the app</h3><p><a href="download.html">Download</a> one file for macOS, Linux or Windows. There is nothing to install.</p></li>
+  <li><h3>Run <code>qsafecoin start</code></h3><p>It makes you a wallet, joins the network and starts mining. Open <code>http://127.0.0.1:8333</code> for the web wallet.</p></li>
+  <li><h3>Earn, then spend</h3><p>Mined coins become spendable after a few blocks. Send them to any <code>qsc1…</code> address or by scanning a QR code.</p></li>
+</ol>
+<img class="shot" src="assets/ui.png" alt="The QSafe Coin web wallet" loading="lazy">
+
+<h2>Status</h2>
+{{SEEDS}}
+<div class="warn"><b>This is experimental software.</b> It has not been audited, the coins have no market value, and the signature construction is not yet a standardised scheme. Try it, review it, break it, but don't store anything you care about in it. See the <a href="faq.html">FAQ</a> and §12 of the <a href="whitepaper.html">white paper</a>.</div>

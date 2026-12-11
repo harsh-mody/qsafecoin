@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Choose and secure your wallet</title>
+<meta name="description" content="How QSafe Coin wallets work: hash-based and ML-DSA wallets, backups, and why you must never run two copies of a hash-based wallet.">
+<link rel="canonical" href="https://harsh-mody.github.io/qsafecoin/wallet.html">
+<meta property="og:title" content="Choose and secure your wallet">
+<meta property="og:description" content="How QSafe Coin wallets work: hash-based and ML-DSA wallets, backups, and why you must never run two copies of a hash-based wallet.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://harsh-mody.github.io/qsafecoin/assets/ui.png">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="index.html">QSafe<span>Coin</span></a>
+  <nav><a href="download.html">Download</a><a href="get-started.html">Get started</a><a href="wallet.html" aria-current="page">Wallet</a><a href="mining.html">Mining</a><a href="network.html">Network</a><a href="developers.html">Developers</a><a href="faq.html">FAQ</a><a href="whitepaper.html">White paper</a><a href="https://github.com/harsh-mody/qsafecoin">GitHub</a></nav>
+</div></header>
+<main><div class="wrap">
+<h1>Your wallet</h1>
+<p class="lead">A wallet is a small file holding a secret seed. Whoever has the file can spend the coins, so treat it like cash.</p>
+
+<h2>Two kinds of wallet</h2>
+<table>
+  <tr><th></th><th>Hash-based (default)</th><th>ML-DSA</th></tr>
+  <tr><td><b>Built from</b></td><td>Winternitz one-time signatures under a Merkle tree, using only SHA-256</td><td>NIST's lattice signature standard, FIPS&nbsp;204 (ML-DSA-44)</td></tr>
+  <tr><td><b>Security rests on</b></td><td>The most conservative assumption in cryptography: hash functions</td><td>Structured-lattice problems (newer, but standardised)</td></tr>
+  <tr><td><b>Limit</b></td><td>Each address can sign a fixed number of times (64 by default, up to 65,536)</td><td>None</td></tr>
+  <tr><td><b>Payment size</b></td><td>2.4&nbsp;KB</td><td>3.8&nbsp;KB (includes the public key)</td></tr>
+  <tr><td><b>Create</b></td><td><code>qsafecoin wallet new alice.json</code></td><td><code>qsafecoin wallet new bob.json --scheme mldsa</code></td></tr>
+</table>
+<p>In the web wallet pick the type when you press <b>Create wallet</b>. When a hash-based wallet is nearly out of keys, create a new wallet and send it the balance.</p>
+
+<h2>The one rule: never run two copies</h2>
+<div class="warn"><b>A hash-based key may sign only once.</b> The wallet counts the keys it has used and saves the count before every payment. If you restore an old backup, or run the same wallet file on two computers, it can use a key a second time, which weakens that key. The network refuses to accept a transaction that reuses a key it already saw, but it cannot un-publish one that was only pending.</div>
+<ul>
+  <li>Back up the wallet file once, <b>after</b> creating it, and again only if you must.</li>
+  <li>Never copy a wallet file to a second machine while the first is still in use.</li>
+  <li>If you restore from backup, send all coins to a brand-new wallet first, then stop using the restored one.</li>
+  <li>Want no such rules? Use an <b>ML-DSA</b> wallet.</li>
+</ul>
+
+<h2>Addresses and QR codes</h2>
+<p>An address looks like <code>qsc1xr532zk7vvtaf06hy6enl9lzfshfhf3dnzfpgjjsxpc2cmeklc8qjjgw88</code>. It is a hash of your public key material (not the key itself), written in <a href="https://github.com/bitcoin/bips/blob/master/bip-0350.mediawiki">Bech32m</a>, whose checksum detects typos. A payment request is the address plus an optional amount, <code>qsc:ADDRESS?amount=1.5</code>, and can be shown as a QR code.</p>
+<pre><code>qsafecoin receive --wallet alice.json --amount 2.5 --png pay-me.png   # make a QR
+qsafecoin scan pay-me.png                                              # read one, pay nothing
+qsafecoin send --wallet bob.json --qr pay-me.png                       # pay it</code></pre>
+
+<h2>Where your files are</h2>
+<table>
+  <tr><td><code>qsafecoin start</code></td><td><code>~/.qsafecoin/wallets/</code> (Windows: <code>%USERPROFILE%\.qsafecoin\wallets\</code>)</td></tr>
+  <tr><td><code>qsafecoin wallet new FILE</code></td><td>wherever you put <code>FILE</code></td></tr>
+</table>
+<p>Wallet files are readable only by you (mode 0600) but are <b>not encrypted</b>: protect the disk, and keep the file out of cloud-sync folders.</p>
+
+</div></main>
+<footer class="site"><div class="wrap">
+  <div class="cols">
+    <div><b>QSafe Coin</b><br>Open-source, quantum-resistant peer-to-peer money.<br>MIT licensed &middot; v0.1.0</div>
+    <div><a href="download.html">Download</a><br><a href="get-started.html">Get started</a><br><a href="faq.html">FAQ</a></div>
+    <div><a href="whitepaper.html">White paper</a><br><a href="developers.html">Developers</a><br><a href="https://github.com/harsh-mody/qsafecoin">Source code</a></div>
+    <div><a href="https://github.com/harsh-mody/qsafecoin/releases">Releases</a><br><a href="https://github.com/harsh-mody/qsafecoin/issues">Report an issue</a><br><a href="https://bitcoin.org/bitcoin.pdf">Bitcoin white paper</a></div>
+  </div>
+  <p style="margin-top:22px">Experimental research software. Not audited. Not an investment, and not for storing real value.</p>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

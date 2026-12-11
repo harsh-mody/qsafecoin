@@ -282,7 +282,6 @@ fn send_error_paths() {
         a.extend_from_slice(extra);
         cli(&a)
     };
-    assert!(with(&[]).1.contains("missing --node"));
     assert!(with(&["--node", "127.0.0.1:1"]).1.contains("error")); // unreachable
     assert!(cli(&["send", "--wallet", &s(&w), "--to", "zz", "--node", "x"]).1.contains("not a QSafe Coin address"));
     // node answers with an error status / body lacking next_nonce
@@ -398,7 +397,15 @@ fn demo_argument_errors_and_fixed_ports() {
 fn help_and_version() {
     for args in [&["--help"][..], &["-h"], &["help"], &["send", "--help"], &["wallet", "new", "-h"]] {
         let (code, out) = cli(args);
-        assert!(code == 0 && out.contains("USAGE:") && out.contains("receive") && out.contains("miner"), "{args:?}");
+        assert!(
+            code == 0
+                && out.contains("USAGE:")
+                && out.contains("receive")
+                && out.contains("miner")
+                && out.contains("start")
+                && out.contains("seed"),
+            "{args:?}"
+        );
     }
     for flag in ["--version", "-V", "version"] {
         let (code, out) = cli(&[flag]);
@@ -551,7 +558,7 @@ fn miner_reports_rejections_and_node_errors() {
             .1
             .contains("would not give a block template")
     );
-    assert!(cli(&["miner", "--wallet", &s(&w)]).1.contains("missing --node"));
+    assert!(cli(&["miner", "--node", "127.0.0.1:1", "--wallet", &s(&w)]).1.contains("i/o error"));
     assert_eq!(real.stop(), 0);
 }
 
@@ -587,4 +594,119 @@ fn scan_shows_what_a_qr_contains_without_paying() {
     assert!(cli(&["scan", &s(&other)]).1.contains("not a QSafe Coin address"));
     assert!(cli(&["scan"]).1.contains("missing an image file"));
     assert!(cli(&["scan", &s(&tmpfile("nope.png"))]).1.contains("cannot read image"));
+}
+
+#[test]
+fn start_creates_a_wallet_mines_and_resumes() {
+    let home = tmpfile("starthome");
+    let args = |extra: &[&str]| {
+        let mut a = vec![
+            "start",
+            "--listen",
+            "127.0.0.1:0",
+            "--home",
+            &*Box::leak(s(&home).into_boxed_str()),
+            "--bits",
+            "4",
+            "--wallet-height",
+            "4",
+            "--no-seeds",
+        ];
+        a.extend_from_slice(extra);
+        a.iter().map(|x| x.to_string()).collect::<Vec<_>>()
+    };
+    let launch = |argv: Vec<String>| {
+        let (out, stop) = (Shared::default(), Arc::new(AtomicBool::new(false)));
+        let (mut o, st) = (out.clone(), Arc::clone(&stop));
+        let handle = std::thread::spawn(move || run(&argv, &mut o, &st));
+        let t = Instant::now();
+        let addr = loop {
+            let text = String::from_utf8(out.0.lock().unwrap().clone()).unwrap();
+            if let Some(rest) = text.split("listening on http://").nth(1) {
+                break rest.lines().next().unwrap().to_string();
+            }
+            assert!(t.elapsed() < Duration::from_secs(20), "never started: {text}");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        (RunningNode { addr, stop, handle }, out)
+    };
+    // first run: no wallet exists, so one is created, and mining starts by itself
+    let (node, out) = launch(args(&[]));
+    wait_for("blocks", || node.get("/api/status")["height"].as_u64().unwrap() >= 3);
+    let wallets = node.get("/api/wallets");
+    assert_eq!((wallets.as_array().unwrap().len(), wallets[0]["name"].clone()), (1, "miner".into()));
+    assert_eq!(node.get("/api/status")["mining"], true);
+    let first = wallets[0]["bech32"].as_str().unwrap().to_string();
+    let text = String::from_utf8(out.0.lock().unwrap().clone()).unwrap();
+    assert!(text.contains(&first) && text.contains("mining: on") && text.contains("no peers configured"), "{text}");
+    assert_eq!(node.stop(), 0);
+    // second run: same wallet, same chain, and --no-mine is honoured
+    let (node, _) = launch(args(&["--no-mine"]));
+    assert_eq!(node.get("/api/wallets")[0]["bech32"], first.as_str());
+    assert!(node.get("/api/status")["height"].as_u64().unwrap() >= 3);
+    assert_eq!(node.get("/api/status")["mining"], false);
+    assert_eq!(node.stop(), 0);
+}
+
+#[test]
+fn start_follows_a_public_seed_and_the_seed_stays_locked_down() {
+    let (seed_home, miner_home, late_home) = (tmpfile("seedhome"), tmpfile("minerhome"), tmpfile("latehome"));
+    // a public seed: no wallet, no mining, admin endpoints closed
+    let seed = start_node(&["seed", "--listen", "127.0.0.1:0", "--home", &s(&seed_home), "--bits", "4"]);
+    assert_eq!(client(&seed.addr, "GET", "/api/wallets", "").unwrap().0, 403);
+    assert_eq!(client(&seed.addr, "POST", "/api/mine", "{}").unwrap().0, 403);
+    assert_eq!(seed.get("/api/status")["public"], true);
+    // a home-router miner: it is never connected to, yet its blocks reach the seed (outbound push)
+    let miner = start_node(&[
+        "start",
+        "--listen",
+        "127.0.0.1:0",
+        "--home",
+        &s(&miner_home),
+        "--bits",
+        "4",
+        "--wallet-height",
+        "4",
+        "--no-seeds",
+        "--seed",
+        &seed.addr,
+        "--sync-ms",
+        "50",
+        "--advertise",
+        "127.0.0.1:9",
+    ]);
+    wait_for("the seed to learn the miner's blocks", || seed.get("/api/status")["height"].as_u64().unwrap() >= 3);
+    // a newcomer joins through the seed and downloads the chain
+    let late = start_node(&[
+        "start",
+        "--listen",
+        "127.0.0.1:0",
+        "--home",
+        &s(&late_home),
+        "--bits",
+        "4",
+        "--wallet-height",
+        "4",
+        "--no-seeds",
+        "--no-mine",
+        "--seed",
+        &seed.addr,
+        "--sync-ms",
+        "50",
+    ]);
+    wait_for("the newcomer to sync", || late.get("/api/status")["height"].as_u64().unwrap() >= 3);
+    assert_eq!(late.get("/api/status")["mining"], false);
+    assert_eq!(late.stop(), 0);
+    assert_eq!(miner.stop(), 0);
+    assert_eq!(seed.stop(), 0);
+}
+
+#[test]
+fn node_flag_defaults_to_the_local_node() {
+    // no --node given: it talks to 127.0.0.1:8333, so the answer depends on whether a node runs there;
+    // either way the command must finish with a clear message rather than panic
+    let w = tmpfile("dflt.json");
+    cli(&["wallet", "new", &s(&w), "--scheme", "mldsa"]);
+    let (code, out) = cli(&["balance", "--wallet", &s(&w)]);
+    assert!((code == 0 && out.contains("balance:")) || (code == 1 && out.contains("error")), "{out}");
 }

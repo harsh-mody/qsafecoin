@@ -1,0 +1,21 @@
+# Install:  sudo cp qsafecoin /usr/local/bin/ && sudo useradd --system --create-home qsafecoin
+#           sudo cp deploy/qsafecoin-seed.service /etc/systemd/system/
+#           sudo systemctl enable --now qsafecoin-seed
+[Unit]
+Description=QSafe Coin public seed node
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=qsafecoin
+ExecStart=/usr/local/bin/qsafecoin seed --listen 0.0.0.0:8333 --home /var/lib/qsafecoin
+StateDirectory=qsafecoin
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

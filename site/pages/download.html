@@ -1,0 +1,31 @@
+<!-- title: Download QSafe Coin | desc: Download the QSafe Coin command-line app and web wallet for macOS, Linux and Windows. -->
+<h1>Download QSafe Coin</h1>
+<p class="lead">One small program: node, miner, wallet and web interface. Latest release: <b id="latest">{{VERSION}}</b>.</p>
+<div class="dl" id="downloads">
+  <a href="https://github.com/harsh-mody/qsafecoin/releases/latest"><b>All downloads</b><small>GitHub Releases</small></a>
+</div>
+<noscript><p>Enable JavaScript to see per-platform links, or open the <a href="https://github.com/harsh-mody/qsafecoin/releases/latest">releases page</a>.</p></noscript>
+
+<h2>Install and run</h2>
+<h3>macOS and Linux</h3>
+<pre><code>tar xzf qsafecoin-*.tar.gz && cd qsafecoin-*/
+./qsafecoin start</code></pre>
+<p>On macOS the downloaded program is unsigned, so Gatekeeper may refuse to open it. Clear the quarantine flag once: <code>xattr -d com.apple.quarantine ./qsafecoin</code>.</p>
+<h3>Windows</h3>
+<p>Unzip the archive, open PowerShell in the folder and run <code>.\qsafecoin.exe start</code>. SmartScreen may warn about an unsigned app: choose <b>More info &rarr; Run anyway</b> if you trust the download.</p>
+
+<h2>Verify your download</h2>
+<p>Every archive has a matching <code>.sha256</code> file on the release. Compare it with your download:</p>
+<pre><code>shasum -a 256 qsafecoin-*.tar.gz      # macOS
+sha256sum qsafecoin-*.tar.gz          # Linux
+Get-FileHash qsafecoin-*.zip          # Windows PowerShell</code></pre>
+
+<h2>Other ways</h2>
+<h3>Build from source</h3>
+<pre><code>git clone https://github.com/harsh-mody/qsafecoin
+cd qsafecoin
+cargo build --release          # needs a recent stable Rust toolchain
+./target/release/qsafecoin start</code></pre>
+<h3>Docker (for running a public seed node)</h3>
+<pre><code>docker run -d -p 8333:8333 -v qsafecoin-data:/data ghcr.io/harsh-mody/qsafecoin:latest</code></pre>
+<p>See <a href="run-a-seed.html">Run a seed node</a>.</p>

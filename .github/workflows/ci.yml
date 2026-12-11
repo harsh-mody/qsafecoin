@@ -57,6 +57,15 @@ jobs:
             "$(sed -n 's/^Address: //p' "$RUNNER_TEMP/a.out")" \
             "$(sed -n 's/^Address: //p' "$RUNNER_TEMP/b.out")"
 
+  site:
+    name: Website is in sync with its sources
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/build-site.py
+      - name: Fail if docs/ differs from what site/ generates
+        run: git diff --exit-code -- docs
+
   windows-build:
     name: Build (windows)
     runs-on: windows-latest

@@ -4,6 +4,7 @@ use crate::block::Block;
 use crate::chain::{Chain, Params};
 use crate::error::{Error, Result};
 use crate::http::client;
+use crate::network;
 use crate::node::{Msg, Node, now_secs, request};
 use crate::qr;
 use crate::storage;
@@ -23,7 +24,14 @@ pub const HELP: &str = "QSafe Coin: a post-quantum, Bitcoin-style cryptocurrency
 USAGE:
     qsafecoin <COMMAND> [OPTIONS]
 
-TRY IT:
+JOIN THE NETWORK (start here):
+    start     [--home ~/.qsafecoin] [--no-mine] [--seed HOST:PORT]...
+                                                              one command: join the network, create a wallet, start mining,
+                                                              and open the web wallet at http://127.0.0.1:8333
+    seed      [--listen 0.0.0.0:8333] [--home DIR] [--seed HOST:PORT]...
+                                                              run a PUBLIC node that others connect to (see https://harsh-mody.github.io/qsafecoin/run-a-seed.html)
+
+TRY IT LOCALLY:
     demo      [--nodes 2] [--port 8333] [--home demo]    two connected miner nodes with web UIs, in ONE terminal
     ui        [--listen 127.0.0.1:8333] [--home DIR]     one node + web UI: create wallets, mine and send in the browser
 
@@ -43,11 +51,15 @@ MINING:
 
 RUN A NODE:
     node      [--listen 127.0.0.1:8333] [--wallet FILE] [--wallets-dir DIR] [--data FILE] [--peer HOST:PORT]... [--mine]
+              [--advertise HOST:PORT] [--public] [--sync-ms 3000]
 
 OTHER:
     bench                                                     time signing, verifying and mining on this machine
     help, --help, -h                                          show this help
     version, --version, -V                                    show the version
+
+--node defaults to 127.0.0.1:8333 (the node `start` runs), so `qsafecoin send ...` and `qsafecoin miner ...` need no extra flags.
+Nodes behind a home router work too: they only make outbound connections and poll their seeds for new blocks and payments.
 
 COMMON OPTIONS:
     --chain fast|btc    fast (default): 10 s blocks for experiments; btc: Bitcoin's 10-minute / 2016-block schedule
@@ -91,6 +103,11 @@ impl Args {
 
     fn opt(&self, k: &str) -> Option<&str> {
         self.flags.get(k).and_then(|v| v.last()).map(String::as_str)
+    }
+
+    /// The node to talk to: `--node`, or the local node that `start` runs.
+    fn node(&self) -> &str {
+        self.opt("node").unwrap_or("127.0.0.1:8333")
     }
 
     fn need(&self, k: &str) -> Result<&str> {
@@ -156,13 +173,25 @@ fn dispatch(argv: &[String], out: &mut dyn Write, stop: &Arc<AtomicBool>) -> Res
             "show" => wallet_show(&a, out),
             _ => Err(Error::Usage("unknown wallet subcommand".into())),
         },
-        Some("node") => node_cmd(&a, out, stop),
+        Some("node") => run_node(&a, out, stop, Role::Node),
+        Some(cmd @ ("start" | "seed")) => {
+            let (role, dir) =
+                if cmd == "start" { (Role::Start, ".qsafecoin") } else { (Role::Seed, ".qsafecoin-seed") };
+            let default_home = network::default_home(network::user_home(), dir);
+            let home = a.opt("home").map_or(default_home, PathBuf::from);
+            std::fs::create_dir_all(&home)?;
+            a.default("data", &home.join("chain.jsonl").to_string_lossy());
+            if matches!(role, Role::Start) {
+                a.default("wallets-dir", &home.join("wallets").to_string_lossy());
+            }
+            run_node(&a, out, stop, role)
+        }
         Some("demo") => demo_cmd(&a, out, stop),
         Some("ui") => {
             let home = a.opt("home").unwrap_or(".").to_string();
             a.default("wallets-dir", &format!("{home}/wallets"));
             a.default("data", &format!("{home}/chain.jsonl"));
-            node_cmd(&a, out, stop)
+            run_node(&a, out, stop, Role::Node)
         }
         Some("send") => send_cmd(&a, out),
         Some("receive") => receive_cmd(&a, out),
@@ -207,10 +236,21 @@ fn wallet_show(a: &Args, out: &mut dyn Write) -> Result<()> {
     Ok(())
 }
 
-fn node_cmd(a: &Args, out: &mut dyn Write, stop: &Arc<AtomicBool>) -> Result<()> {
+#[derive(Clone, Copy, PartialEq)]
+enum Role {
+    /// `node` / `ui`: a private node you configure yourself.
+    Node,
+    /// `start`: join the network, own a wallet, mine.
+    Start,
+    /// `seed`: a public node for others to connect to; no wallet, no mining, no admin endpoints.
+    Seed,
+}
+
+fn run_node(a: &Args, out: &mut dyn Write, stop: &Arc<AtomicBool>, role: Role) -> Result<()> {
+    let default_listen = if role == Role::Seed { "0.0.0.0:8333" } else { "127.0.0.1:8333" };
     let (host, port) = a
         .opt("listen")
-        .unwrap_or("127.0.0.1:8333")
+        .unwrap_or(default_listen)
         .rsplit_once(':')
         .ok_or_else(|| Error::Usage("--listen must be HOST:PORT".into()))?;
     let listener = bind((host, port.parse().map_err(|_| Error::Usage("bad port in --listen".into()))?))?;
@@ -221,20 +261,65 @@ fn node_cmd(a: &Args, out: &mut dyn Write, stop: &Arc<AtomicBool>) -> Result<()>
     };
     let mut node = Node::new(params(a)?, &me, a.opt("data").map(PathBuf::from), wallet)?;
     node.wallet_dir = a.opt("wallets-dir").map(PathBuf::from);
+    node.public = role == Role::Seed || a.flags.contains_key("public");
+    node.advertise = a.opt("advertise").map(String::from);
     node.load_wallets()?;
-    let node = Arc::new(node);
-    for peer in a.flags.get("peer").into_iter().flatten() {
-        node.add_peer(peer);
-        let _ = request(peer, &Msg::Hello { addr: me.clone() });
-        let _ = node.sync_from(peer);
+    if role == Role::Start && node.active_address().is_err() {
+        node.create_wallet(Scheme::Xmss, a.num("wallet-height", 10u8)?, "miner")?;
     }
+    let node = Arc::new(node);
+
+    // peers: --peer / --seed, plus the seeds shipped with this build for `start` and `seed`
+    let mut peers: Vec<String> =
+        ["peer", "seed"].iter().flat_map(|k| a.flags.get(*k).into_iter().flatten().cloned()).collect();
+    if role != Role::Node && !a.flags.contains_key("no-seeds") {
+        peers.extend(network::builtin_seeds());
+    }
+    for peer in &peers {
+        node.pin_peer(peer);
+        if let Some(public_addr) = &node.advertise {
+            let _ = request(peer, &Msg::Hello { addr: public_addr.clone() });
+        }
+    }
+
     say(out, format!("node listening on http://{me}"));
+    if role == Role::Seed {
+        say(out, "public seed node: wallet, mining and admin endpoints are disabled".to_string());
+    }
+    if role == Role::Start {
+        let wallet = node.active_address().map(|w| address::encode(&w))?;
+        say(out, format!("wallet:  {wallet}\n         (keys are in the wallets folder of --home: back it up)"));
+    }
+    say(
+        out,
+        if peers.is_empty() {
+            "network: no peers configured, so this node mines on its own chain. Join a network with --seed HOST:PORT"
+                .to_string()
+        } else {
+            format!("network: following {} peer(s): {}", peers.len(), peers.join(", "))
+        },
+    );
     let _ = out.flush();
-    if a.flags.contains_key("mine") {
+
+    let every = Duration::from_millis(a.num("sync-ms", 3000u64)?);
+    let syncer = (!peers.is_empty()).then(|| {
+        let (n, s) = (Arc::clone(&node), Arc::clone(stop));
+        std::thread::spawn(move || n.run_sync(&s, every))
+    });
+    let mine = match role {
+        Role::Start => !a.flags.contains_key("no-mine"),
+        Role::Node => a.flags.contains_key("mine"),
+        Role::Seed => false,
+    };
+    if mine {
         node.set_mining(true)?;
+        say(out, "mining: on (rewards go to your wallet; open the URL above to watch it)".to_string());
     }
     node.serve(listener, stop);
     node.set_mining(false)?;
+    if let Some(h) = syncer {
+        let _ = h.join();
+    }
     Ok(())
 }
 
@@ -291,7 +376,7 @@ fn demo_cmd(a: &Args, out: &mut dyn Write, stop: &Arc<AtomicBool>) -> Result<()>
 }
 
 fn send_cmd(a: &Args, out: &mut dyn Write) -> Result<()> {
-    let (path, node) = (Path::new(a.need("wallet")?), a.need("node")?);
+    let (path, node) = (Path::new(a.need("wallet")?), a.node());
     let payload = match (a.opt("qr"), a.opt("to")) {
         (Some(image), _) => qr::decode_file(Path::new(image))?,
         (None, Some(to)) => to.to_string(),
@@ -368,7 +453,7 @@ fn scan_cmd(a: &Args, out: &mut dyn Write) -> Result<()> {
 }
 
 fn balance_cmd(a: &Args, out: &mut dyn Write) -> Result<()> {
-    let node = a.need("node")?;
+    let node = a.node();
     let addr = match (a.opt("wallet"), a.pos.first()) {
         (Some(w), _) => Wallet::load(Path::new(w))?.address(),
         (None, Some(text)) => parse_addr(text)?,
@@ -394,7 +479,7 @@ fn balance_cmd(a: &Args, out: &mut dyn Write) -> Result<()> {
 /// The template is refreshed every `--refresh-ms` so the miner never works long on a stale tip.
 fn miner_cmd(a: &Args, out: &mut dyn Write, stop: &Arc<AtomicBool>) -> Result<()> {
     let wallet = Wallet::load(Path::new(a.need("wallet")?))?;
-    let node = a.need("node")?;
+    let node = a.node();
     let want: u32 = a.num("blocks", 0)?; // 0 = until stopped
     let refresh = Duration::from_millis(a.num("refresh-ms", 10_000u64)?);
     let threads: usize = a.num("threads", std::thread::available_parallelism().map_or(1, |p| p.get()))?;

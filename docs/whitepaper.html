@@ -39,11 +39,11 @@
 </style>
 </head>
 <body>
-<div class="topbar"><a href="index.html">← Home</a><a href="whitepaper.pdf">Download PDF</a><a href="https://github.com/OWNER/qsafecoin">Source code</a></div>
+<div class="topbar"><a href="index.html">← Home</a><a href="whitepaper.pdf">Download PDF</a><a href="https://github.com/harsh-mody/qsafecoin">Source code</a></div>
 
 <h1>QSafe Coin: A Post-Quantum Peer-to-Peer Electronic Cash System</h1>
 <p class="author">The QSafe Coin Contributors</p>
-<p class="meta">Draft 0.1 &middot; December 2026 &middot; reference implementation: <span class="m">github.com/OWNER/qsafecoin</span></p>
+<p class="meta">Draft 0.1 &middot; December 2026 &middot; reference implementation: <span class="m">github.com/harsh-mody/qsafecoin</span></p>
 
 <div class="abstract"><b>Abstract.</b> A purely peer-to-peer version of electronic cash would allow online payments to be sent directly from one party to another without going through a financial institution. Bitcoin&nbsp;[1] showed that proof-of-work can order transactions without a trusted party, but it proves ownership with elliptic-curve signatures, which a sufficiently large quantum computer can forge from a public key using Shor's algorithm&nbsp;[2]. We propose a system that keeps Bitcoin's consensus and monetary policy unchanged and replaces its ownership proofs with ones that rest only on the security of a hash function: Winternitz one-time signatures&nbsp;[5] organised under a Merkle tree&nbsp;[4], with a standardised lattice-based signature (ML-DSA, FIPS&nbsp;204&nbsp;[8]) as an alternative. An address is a hash commitment, so no public key is revealed until its owner spends. The price is size and state: signatures are 2&ndash;4&nbsp;KB, and a hash-based key may sign only once, which the network itself enforces. We describe the design, measure a reference implementation, and are explicit about what has and has not been analysed.</div>
 
@@ -135,6 +135,7 @@
 <li>Nodes express their acceptance by working on the next block, using the hash of the accepted block as the previous hash.</li>
 </ol>
 <p>Nodes always consider the chain with the most work to be correct. When a node adopts a heavier branch it returns the transactions that were confirmed only on the abandoned branch to its mempool, so a payment is not lost because its block lost a race. Block-template and block-submission endpoints let miners run apart from the node, as with Bitcoin's <span class="m">getblocktemplate</span>.</p>
+<p>Most users sit behind routers that refuse incoming connections, so a node never needs to be reachable: it pushes its blocks and transactions to its configured seeds over outbound connections and polls them every few seconds for new blocks and pending transactions. A public <i>seed</i> node relays between everyone who cannot be reached directly; it runs in a restricted mode (no wallet, mining or administration endpoints, a fixed peer list, a connection cap). Seeds are the network's only point of centralisation for <i>discovery</i>; they cannot forge or reorder anything, since every node validates every block itself.</p>
 
 <h2>7. Incentive</h2>
 <p>By convention the miner of each block is paid a subsidy plus the block's fees. The subsidy is 50&nbsp;QSC and halves every 210,000 blocks, using the same integer shift as Bitcoin, so the total supply is exactly 2,099,999,997,690,000 base units (1&nbsp;QSC&nbsp;=&nbsp;10<sup>8</sup> units): 20,999,999.9769&nbsp;QSC, the same cap as Bitcoin. Rewards become spendable only after a maturity period (100 blocks on the <span class="m">btc</span> profile), so a reorganisation cannot invalidate coins that were already spent downstream. The incentive argument is Bitcoin's: a participant able to assemble more than half the work would find it more profitable to play by the rules than to undermine the system that protects his own wealth.</p>
@@ -178,10 +179,10 @@
 <p><b>Proof-of-work against a quantum adversary.</b> Grover's algorithm lets a quantum miner find a nonce for a <i>b</i>-bit target in about 2<sup><i>b</i>/2</sup> sequential quantum hash evaluations instead of 2<sup><i>b</i></sup> classical ones. Grover search parallelises poorly (<i>k</i> machines give only a &radic;<i>k</i> speed-up) and each evaluation requires an error-corrected circuit, so the practical advantage over classical ASICs is unclear. We assume at worst a quadratic one: because difficulty is retargeted to the observed hash rate, quantum miners would raise difficulty for everyone rather than break consensus, with the real risk being centralisation. This matches how Bitcoin's PoW would fare, and we make no stronger claim.</p>
 
 <h2>12. Implementation Status and Limitations</h2>
-<p>A reference implementation in Rust (about 2,500 lines, with a command-line tool, a web wallet with QR payments, and a 68-test suite at 100% line and function coverage) accompanies this paper. It is a prototype and <b>has not been audited</b>. Known limitations:</p>
+<p>A reference implementation in Rust (about 2,800 lines, with a command-line tool, a web wallet with QR payments, and a 77-test suite at 100% line and function coverage) accompanies this paper. It is a prototype and <b>has not been audited</b>. Known limitations:</p>
 <ul>
 <li>Block timestamps are only required not to decrease; there is no future-time limit or median-time-past rule, so a miner can skew retargeting.</li>
-<li>The peer protocol is unauthenticated, has no peer discovery, rate limiting or eviction policy, and transfers whole blocks as JSON.</li>
+<li>The peer protocol is unauthenticated and transfers blocks as JSON. Peers are discovered only through configured seeds (no peer-address gossip), unreachable peers are evicted after repeated failures, and there is a connection cap but no per-peer rate limiting.</li>
 <li>Wallet files hold the seed unencrypted (owner-only permissions on Unix). Copying or restoring one can cause key re-use (Section&nbsp;3.3).</li>
 <li>The hash-chain construction is not a standardised scheme (Section&nbsp;3.4); balances cannot yet be verified by light clients; there are no scripts, multisignatures or time locks.</li>
 <li>The default <span class="m">fast</span> profile (10-second blocks, 20-block retarget) exists for experiments; only <span class="m">--chain btc</span> uses Bitcoin's schedule, and no public network is operated.</li>

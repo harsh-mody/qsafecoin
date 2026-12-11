@@ -10,16 +10,25 @@ use crate::util::Addr;
 use crate::util::to_hex;
 use crate::wallet::{Scheme, Wallet};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub const PAGE: usize = 200;
 const TIMEOUT: Duration = Duration::from_secs(5);
+/// Gossip must not stall on dead peers, so pushes use a shorter timeout and run in parallel.
+const BROADCAST_TIMEOUT: Duration = Duration::from_secs(2);
+/// A non-pinned peer that fails this many times in a row is dropped.
+const MAX_FAILS: u32 = 5;
+/// Transactions handed out per `GetPool` request.
+const POOL_PAGE: usize = 200;
+/// Default cap on simultaneous inbound connections.
+pub const MAX_CONNS: usize = 256;
 const MAX_LINE: u64 = 16 << 20;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -30,6 +39,8 @@ pub enum Msg {
     Block { block: Block, from: String },
     GetBlocks { from: u64 },
     Blocks { blocks: Vec<Block> },
+    GetPool,
+    Pool { txs: Vec<Tx> },
     Ack,
 }
 
@@ -43,10 +54,14 @@ pub fn now_secs() -> u64 {
 
 /// Send one message to `peer` and wait for its reply.
 pub fn request(peer: &str, msg: &Msg) -> Result<Msg> {
+    request_with(peer, msg, TIMEOUT)
+}
+
+pub fn request_with(peer: &str, msg: &Msg, timeout: Duration) -> Result<Msg> {
     let addr = peer.to_socket_addrs()?.next().ok_or(Error::Net("unresolvable peer"))?;
-    let mut s = TcpStream::connect_timeout(&addr, TIMEOUT)?;
-    s.set_read_timeout(Some(TIMEOUT))?;
-    s.set_write_timeout(Some(TIMEOUT))?;
+    let mut s = TcpStream::connect_timeout(&addr, timeout)?;
+    s.set_read_timeout(Some(timeout))?;
+    s.set_write_timeout(Some(timeout))?;
     let mut line = serde_json::to_vec(msg)?;
     line.push(b'\n');
     s.write_all(&line)?;
@@ -64,6 +79,15 @@ pub struct Node {
     pub wallet_dir: Option<PathBuf>,
     pub mining: AtomicBool,
     pub peers: Mutex<Vec<String>>,
+    /// Peers that are never evicted for being unreachable (configured seeds and `--peer`s).
+    pinned: Mutex<Vec<String>>,
+    fails: Mutex<HashMap<String, u32>>,
+    /// Public nodes serve the network (peers, miners, payments) but expose no wallet or mining controls.
+    pub public: bool,
+    /// Address other nodes can reach us on, if any. Without it we never announce ourselves.
+    pub advertise: Option<String>,
+    pub max_conns: usize,
+    conns: AtomicUsize,
     pub me: String,
     pub data: Option<PathBuf>,
     pub threads: usize,
@@ -84,6 +108,12 @@ impl Node {
             wallet_dir: None,
             mining: AtomicBool::new(false),
             peers: Mutex::new(Vec::new()),
+            pinned: Mutex::new(Vec::new()),
+            fails: Mutex::new(HashMap::new()),
+            public: false,
+            advertise: None,
+            max_conns: MAX_CONNS,
+            conns: AtomicUsize::new(0),
             me: me.to_string(),
             data,
             threads: std::thread::available_parallelism().map_or(1, |p| p.get()),
@@ -173,11 +203,67 @@ impl Node {
         true
     }
 
-    /// Best-effort synchronous gossip; unreachable peers are skipped.
+    /// Add a peer that is kept even when it is unreachable (a configured seed).
+    pub fn pin_peer(&self, addr: &str) {
+        lock(&self.pinned).push(addr.to_string());
+        self.add_peer(addr);
+    }
+
+    /// Track consecutive failures; a peer that keeps failing is forgotten unless pinned.
+    fn note(&self, peer: &str, ok: bool) {
+        let mut fails = lock(&self.fails);
+        if ok {
+            fails.remove(peer);
+            return;
+        }
+        let n = fails.entry(peer.to_string()).or_insert(0);
+        *n += 1;
+        if *n >= MAX_FAILS && !lock(&self.pinned).iter().any(|p| p == peer) {
+            fails.remove(peer);
+            lock(&self.peers).retain(|p| p != peer);
+        }
+    }
+
+    /// Best-effort gossip to every peer in parallel; unreachable peers are skipped and eventually evicted.
     pub fn broadcast(&self, msg: &Msg, skip: &str) {
         let peers = lock(&self.peers).clone();
-        for p in peers.iter().filter(|p| p.as_str() != skip) {
-            let _ = request(p, msg);
+        std::thread::scope(|s| {
+            for p in peers.iter().filter(|p| p.as_str() != skip) {
+                s.spawn(move || {
+                    let ok = request_with(p, msg, BROADCAST_TIMEOUT).is_ok();
+                    self.note(p, ok);
+                });
+            }
+        });
+    }
+
+    /// Pull new blocks and the peer's mempool. This is how a node behind NAT (which peers cannot
+    /// connect to) stays current: it only ever makes outbound connections.
+    pub fn pull(&self, peer: &str) -> Result<()> {
+        self.sync_from(peer)?;
+        let Msg::Pool { txs } = request(peer, &Msg::GetPool)? else {
+            return Err(Error::Net("unexpected reply"));
+        };
+        for tx in txs {
+            let _ = self.submit_tx(tx, peer);
+        }
+        Ok(())
+    }
+
+    /// Poll every peer each `every` until `stop` is set.
+    pub fn run_sync(self: &Arc<Self>, stop: &Arc<AtomicBool>, every: Duration) {
+        while !stop.load(Ordering::Relaxed) {
+            // snapshot first: a guard held across the loop would block status requests and
+            // deadlock `note()` when it evicts a peer
+            let peers = lock(&self.peers).clone();
+            for peer in peers {
+                let ok = self.pull(&peer).is_ok();
+                self.note(&peer, ok);
+            }
+            let started = Instant::now();
+            while started.elapsed() < every && !stop.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
         }
     }
 
@@ -265,7 +351,9 @@ impl Node {
     pub fn handle_msg(&self, msg: Msg) -> Msg {
         match msg {
             Msg::Hello { addr } => {
-                self.add_peer(&addr);
+                if !self.public {
+                    self.add_peer(&addr); // public nodes only talk to peers their operator configured
+                }
             }
             Msg::Tx { tx, from } => {
                 let _ = self.submit_tx(tx, &from);
@@ -280,7 +368,11 @@ impl Node {
                 let blocks = lock(&self.chain).blocks_from(from, PAGE).to_vec();
                 return Msg::Blocks { blocks };
             }
-            Msg::Blocks { .. } | Msg::Ack => {}
+            Msg::GetPool => {
+                let txs = lock(&self.pool).all().into_iter().take(POOL_PAGE).cloned().collect();
+                return Msg::Pool { txs };
+            }
+            Msg::Blocks { .. } | Msg::Pool { .. } | Msg::Ack => {}
         }
         Msg::Ack
     }
@@ -306,9 +398,14 @@ impl Node {
             if stop.load(Ordering::Relaxed) {
                 return;
             }
+            if self.conns.fetch_add(1, Ordering::SeqCst) >= self.max_conns {
+                self.conns.fetch_sub(1, Ordering::SeqCst);
+                continue; // over the connection cap: drop it rather than spawn without bound
+            }
             let node = Arc::clone(self);
             std::thread::spawn(move || {
                 let _ = node.handle_conn(stream);
+                node.conns.fetch_sub(1, Ordering::SeqCst);
             });
         }
     }

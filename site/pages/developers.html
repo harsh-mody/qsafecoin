@@ -1,0 +1,62 @@
+<!-- title: QSafe Coin developer documentation | desc: HTTP API, peer protocol, transaction and block formats, addresses and payment URIs. -->
+<h1>Developer documentation</h1>
+<p class="lead">Everything a node serves is plain JSON over HTTP on port 8333, and the same port speaks the peer protocol. The <a href="https://github.com/harsh-mody/qsafecoin">source</a> and <a href="whitepaper.html">white paper</a> are the reference; this page is the quick map.</p>
+
+<h2>HTTP API</h2>
+<p>All amounts are integers in <b>base units</b> (1 QSC = 100,000,000). Addresses are accepted as <code>qsc1…</code> or 64-character hex. Responses are JSON; errors look like <code>{"error":"…"}</code> with status 400, 403, 404, 413 or 415. <code>POST</code> requests must send <code>Content-Type: application/json</code> (a guard against cross-site requests).</p>
+<table>
+  <tr><th>Endpoint</th><th>Returns</th></tr>
+  <tr><td><code>GET /api/status</code></td><td>height, next difficulty bits, tip hash, total work, next block subsidy, peers, mempool size, <code>public</code>, <code>max_supply</code>, <code>maturity</code></td></tr>
+  <tr><td><code>GET /api/blocks?limit=N</code></td><td>newest blocks first (N ≤ 100): height, hash, time, bits, miner, tx count</td></tr>
+  <tr><td><code>GET /api/mempool</code></td><td>pending transactions: id, from, to, amount, fee, nonce</td></tr>
+  <tr><td><code>GET /api/account/&lt;address&gt;</code></td><td><code>balance</code>, <code>nonce</code>, <code>next_nonce</code> (counts payments already queued), <code>leaf</code> (lowest usable one-time key), <code>pending_rewards</code></td></tr>
+  <tr><td><code>GET /api/history/&lt;address&gt;</code></td><td>activity, newest first: kind (<code>sent</code>/<code>received</code>/<code>mined</code>), status (<code>pending</code>/<code>confirmed</code>/<code>immature</code>), confirmations, amount, fee, counterparty</td></tr>
+  <tr><td><code>POST /api/tx</code></td><td>submit a signed transaction (below) &rarr; <code>{"accepted":true}</code></td></tr>
+  <tr><td><code>GET /api/template?miner=&lt;address&gt;</code></td><td>an unmined block paying <code>miner</code>, with the best transactions from the mempool</td></tr>
+  <tr><td><code>POST /api/block</code></td><td>submit a mined block &rarr; <code>{"accepted":true,"height":N}</code></td></tr>
+</table>
+<p><b>Private-node only</b> (answer 403 on public seeds): <code>GET|POST /api/wallets</code>, <code>POST /api/wallets/select</code>, <code>/api/mining</code>, <code>/api/mine</code>, <code>/api/send</code>, <code>/api/peer</code>. These manage the wallets held by that node and power the web wallet.</p>
+
+<h2>Addresses and payment requests</h2>
+<ul>
+  <li>An address is 32 bytes. Hash-based: <code>SHA-256(0x10 ‖ pub_seed(16 B) ‖ merkle_root)</code>. ML-DSA: <code>SHA-256(0x11 ‖ public_key)</code>.</li>
+  <li>Display form: Bech32m (BIP&nbsp;350) with prefix <code>qsc</code>, 62 characters, checksum included.</li>
+  <li>Payment request URI: <code>qsc:&lt;address&gt;[?amount=&lt;coins&gt;]</code>, with the amount in decimal coins. Encode it as a QR code.</li>
+</ul>
+
+<h2>Transaction</h2>
+<pre><code>{
+  "from": "&lt;64 hex&gt;", "to": "&lt;64 hex&gt;",
+  "amount": 150000000, "fee": 1000, "nonce": 0,
+  "sig": { "scheme": "xmss",  "data": "&lt;hex&gt;" }          // hash-based
+       // { "scheme": "mldsa", "pk": "&lt;hex&gt;", "sig": "&lt;hex&gt;" }  // ML-DSA-44
+}</code></pre>
+<ul>
+  <li>Signing digest: <code>SHA-256(0x20 ‖ from ‖ to ‖ amount ‖ fee ‖ nonce)</code>, integers as 8-byte big-endian.</li>
+  <li>Valid when: the signature belongs to <code>from</code>; <code>nonce</code> equals the account's current count; amount &gt; 0, <code>from</code> ≠ <code>to</code>, balance ≥ amount + fee; and for hash-based signatures the one-time key index is ≥ the account's <code>leaf</code>.</li>
+  <li>Hash-based signature bytes: <code>leaf(4) ‖ pub_seed(16) ‖ 67 × 32 B chain elements ‖ h × 32 B Merkle path</code>.</li>
+</ul>
+
+<h2>Block</h2>
+<pre><code>{ "height": 12, "prev": "&lt;hex&gt;", "time": 1765000000, "bits": 26,
+  "miner": "&lt;hex&gt;", "txs": [ ... ], "nonce": 8842193 }</code></pre>
+<ul>
+  <li>Header (92 bytes): <code>height(8) ‖ prev(32) ‖ time(8) ‖ bits(4) ‖ body(32) ‖ nonce(8)</code>, with <code>body = SHA-256(miner ‖ tx_root)</code>.</li>
+  <li>Proof-of-work: the header's SHA-256 has at least <code>bits</code> leading zero bits.</li>
+  <li><code>tx_root</code>: a Merkle tree of transaction ids, inner node <code>SHA-256(0x30 ‖ l ‖ r)</code> (an odd node pairs with itself), then <code>SHA-256(0x31 ‖ count ‖ root)</code>.</li>
+  <li>The miner is credited <code>subsidy + fees</code>, spendable once the block is <code>maturity</code> blocks deep. The chain with the most total work (&Sigma;&nbsp;2<sup>bits</sup>) wins.</li>
+</ul>
+
+<h2>Peer protocol</h2>
+<p>One JSON object per line over TCP to port 8333; the peer answers with one line (<code>ack</code> if it has nothing to say). The same port also speaks HTTP: a first byte of <code>{</code> means peer protocol.</p>
+<pre><code>{"type":"getblocks","from":1}        -> {"type":"blocks","blocks":[...]}      // up to 200 per page
+{"type":"getpool"}                   -> {"type":"pool","txs":[...]}
+{"type":"block","block":{...},"from":"host:port"}   -> {"type":"ack"}
+{"type":"tx","tx":{...},"from":"host:port"}         -> {"type":"ack"}
+{"type":"hello","addr":"host:port"}                  -> {"type":"ack"}       // ignored by public nodes</code></pre>
+
+<h2>Write a miner or wallet in any language</h2>
+<ol>
+  <li>Miner: <code>GET /api/template?miner=ADDR</code>, search <code>nonce</code> until the header hash has <code>bits</code> leading zero bits, <code>POST /api/block</code>.</li>
+  <li>Wallet: <code>GET /api/account/ADDR</code> for <code>next_nonce</code> and <code>leaf</code>, build and sign the transaction, <code>POST /api/tx</code>, then poll <code>/api/history/ADDR</code>.</li>
+</ol>

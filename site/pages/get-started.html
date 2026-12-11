@@ -1,0 +1,31 @@
+<!-- title: Get started with QSafe Coin | desc: From download to your first mined block and first payment in a few minutes. -->
+<h1>Get started</h1>
+<p class="lead">From download to your first payment in a few minutes. You don't need to know anything about cryptography.</p>
+<ol class="steps">
+  <li><h3>Download and start</h3>
+    <p><a href="download.html">Download</a> the app, unpack it and run:</p>
+<pre><code>./qsafecoin start</code></pre>
+    <p>On Windows: <code>.\qsafecoin.exe start</code>. The first run creates a folder called <code>.qsafecoin</code> in your home directory with your wallet and a copy of the chain.</p></li>
+  <li><h3>Open your wallet</h3>
+    <p>Go to <b>http://127.0.0.1:8333</b> in your browser. You'll see your wallet, its <code>qsc1…</code> address, your balance and an activity feed.</p></li>
+  <li><h3>Mine your first coins</h3>
+    <p>Mining is already on: the <b>Mine</b> box shows it's running and the activity feed fills with blocks you've found. New rewards show as <i>maturing</i> and become spendable after a few more blocks, exactly like Bitcoin.</p>
+    <p>Want it off? Press <b>Stop mining</b>, or start with <code>--no-mine</code>.</p></li>
+  <li><h3>Back up your wallet</h3>
+    <p>Copy the <code>wallets</code> folder inside <code>.qsafecoin</code> somewhere safe, <b>once</b>, and don't run two copies of the same hash-based wallet. <a href="wallet.html">Why this matters.</a></p></li>
+  <li><h3>Get paid</h3>
+    <p>Click <b>Receive (QR)</b> on your wallet. Share the address, or show the QR code to the person paying. Optionally put an amount in the request.</p></li>
+  <li><h3>Pay someone</h3>
+    <p>In <b>Send</b>, choose <i>Another address</i>, paste an address or press <b>Scan QR</b> (your webcam) or <b>Upload QR image</b>, enter an amount and press <b>Sign &amp; send</b>. The payment shows as <i>pending</i> until a miner includes it in a block, usually seconds.</p>
+    <p>From a terminal instead:</p>
+<pre><code>qsafecoin send --wallet ~/.qsafecoin/wallets/miner.json --to qsc1... --amount 1.5
+qsafecoin send --wallet ~/.qsafecoin/wallets/miner.json --qr their-request.png</code></pre></li>
+</ol>
+
+<h2>Joining other people's nodes</h2>
+<p>Nodes find each other through <b>seed nodes</b>. If your build lists any, <code>start</code> connects to them automatically; otherwise add one yourself:</p>
+<pre><code>qsafecoin start --seed seed.example.com:8333</code></pre>
+<p>You don't need to open a port or change your router: your node only makes outbound connections and polls the seed for new blocks and payments. See <a href="network.html">Network</a>.</p>
+
+<h2>Stopping and resuming</h2>
+<p>Press <kbd>Ctrl</kbd>+<kbd>C</kbd>. Next time you run <code>start</code> it picks up the same wallet and chain. Use <code>--home /some/folder</code> to keep everything elsewhere.</p>

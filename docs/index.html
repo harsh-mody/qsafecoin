@@ -3,104 +3,65 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QSafe Coin — a post-quantum, Bitcoin-style cryptocurrency</title>
-<meta name="description" content="Bitcoin's proof-of-work and economics, with ownership secured by hash-based signatures and ML-DSA instead of elliptic curves. Open-source Rust CLI, web wallet and QR payments.">
-<meta property="og:title" content="QSafe Coin: a post-quantum peer-to-peer electronic cash system">
-<meta property="og:description" content="A Bitcoin-style cryptocurrency that a quantum computer cannot forge. White paper, CLI and source.">
-<meta property="og:image" content="assets/ui.png">
-<style>
-  :root { --bg:#0b1020; --card:#141b34; --line:#243056; --fg:#e8ecff; --mut:#9aa6d6; --acc:#6ee7b7; --acc2:#7c9cff; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
-  a { color: var(--acc2); } code, pre { font-family: ui-monospace,Menlo,Consolas,monospace; }
-  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
-  nav { display:flex; gap:20px; align-items:center; padding:18px 0; border-bottom:1px solid var(--line); flex-wrap:wrap; }
-  nav b { font-size:18px; margin-right:auto; } nav a { color: var(--mut); text-decoration:none; font-size:14px; } nav a:hover { color: var(--fg); }
-  .hero { padding: 64px 0 36px; text-align:center; }
-  .hero h1 { font-size: clamp(30px, 5vw, 52px); line-height:1.1; margin:0 0 16px; letter-spacing:-0.02em; }
-  .hero h1 span { color: var(--acc); }
-  .hero p { max-width: 680px; margin: 0 auto 26px; color: var(--mut); font-size: 18px; }
-  .btns { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
-  .btn { display:inline-block; padding:11px 20px; border-radius:10px; font-weight:600; text-decoration:none; border:1px solid var(--line); color: var(--fg); }
-  .btn.p { background: var(--acc); color:#0b1020; border-color: var(--acc); } .btn.s { background: var(--acc2); color:#0b1020; border-color: var(--acc2); }
-  .badge { display:inline-block; border:1px solid var(--acc); color:var(--acc); border-radius:99px; padding:2px 12px; font-size:13px; margin-bottom:18px; }
-  section { padding: 34px 0; }
-  h2 { font-size: 26px; margin: 0 0 14px; letter-spacing:-0.01em; }
-  .grid { display:grid; gap:16px; grid-template-columns: repeat(auto-fit, minmax(260px,1fr)); }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; }
-  .card h3 { margin:0 0 6px; font-size:17px; } .card p { margin:0; color: var(--mut); font-size:15px; }
-  pre { background:#0d1328; border:1px solid var(--line); border-radius:12px; padding:16px; overflow-x:auto; font-size:13.5px; line-height:1.55; color:#d6dcff; }
-  pre .c { color:#7e8ab8; }
-  table { width:100%; border-collapse:collapse; font-size:15px; } th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); } th { color:var(--mut); font-weight:600; font-size:13px; text-transform:uppercase; letter-spacing:.05em; }
-  img.shot { width:100%; border-radius:14px; border:1px solid var(--line); display:block; }
-  .warn { border:1px solid #7a5b18; background:#2a2210; color:#f5d98a; border-radius:12px; padding:14px 18px; font-size:15px; }
-  footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--mut); font-size:14px; text-align:center; }
-</style>
+<title>QSafe Coin: quantum-resistant peer-to-peer money</title>
+<meta name="description" content="Open-source digital money with Bitcoin&#x27;s design and a signature scheme a quantum computer cannot forge. Download, mine and send in minutes.">
+<link rel="canonical" href="https://harsh-mody.github.io/qsafecoin/">
+<meta property="og:title" content="QSafe Coin: quantum-resistant peer-to-peer money">
+<meta property="og:description" content="Open-source digital money with Bitcoin&#x27;s design and a signature scheme a quantum computer cannot forge. Download, mine and send in minutes.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://harsh-mody.github.io/qsafecoin/assets/ui.png">
+<link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-<div class="wrap">
-<nav><b>QSafe Coin</b><a href="whitepaper.html">White paper</a><a href="whitepaper.pdf">PDF</a><a href="#quickstart">Quick start</a><a href="https://github.com/OWNER/qsafecoin/releases/latest">Releases</a><a href="https://github.com/OWNER/qsafecoin">GitHub</a></nav>
-
+<header class="site"><div class="wrap">
+  <a class="brand" href="index.html">QSafe<span>Coin</span></a>
+  <nav><a href="download.html">Download</a><a href="get-started.html">Get started</a><a href="wallet.html">Wallet</a><a href="mining.html">Mining</a><a href="network.html">Network</a><a href="developers.html">Developers</a><a href="faq.html">FAQ</a><a href="whitepaper.html">White paper</a><a href="https://github.com/harsh-mody/qsafecoin">GitHub</a></nav>
+</div></header>
+<main><div class="wrap">
 <div class="hero">
-  <span class="badge">Draft 0.1 · prototype · unaudited</span>
-  <h1>Bitcoin's design, <span>without the quantum&nbsp;weak&nbsp;spot</span></h1>
-  <p>QSafe Coin keeps proof-of-work, the 21&nbsp;million cap and the halving schedule, and secures ownership with hash-based one-time signatures (or ML-DSA) instead of elliptic curves, so a quantum computer cannot forge a payment.</p>
-  <div class="btns">
-    <a class="btn p" href="whitepaper.pdf">Read the white paper (PDF)</a>
-    <a class="btn s" href="https://github.com/OWNER/qsafecoin/releases/latest">Download the CLI</a>
-    <a class="btn" href="https://github.com/OWNER/qsafecoin">View source</a>
-  </div>
+  <span class="pill">Open source &middot; experimental</span>
+  <h1>Digital money a quantum computer can't forge</h1>
+  <p class="lead">QSafe Coin keeps Bitcoin's proof-of-work, 21&nbsp;million cap and halving schedule, and replaces the elliptic-curve signatures that quantum computers break with hash-based ones that they don't.</p>
+  <a class="btn p" href="download.html">Download</a><a class="btn" href="get-started.html">Get started in 2 minutes</a><a class="btn" href="whitepaper.html">Read the white paper</a>
 </div>
 
-<section>
-  <img class="shot" src="assets/ui.png" alt="The QSafe Coin web wallet showing wallets, mining controls, a payment form and an activity feed" loading="lazy">
-</section>
+<pre><code>$ qsafecoin start
+node listening on http://127.0.0.1:8333
+wallet:  qsc1xr532zk7vvtaf06hy6enl9lzfshfhf3dnzfpgjjsxpc2cmeklc8qjjgw88
+network: following 1 peer(s)
+mining: on  (rewards go to your wallet)</code></pre>
 
-<section>
-  <h2>Why</h2>
-  <p>Bitcoin signs with ECDSA. Shor's algorithm breaks it on a large quantum computer, exposing the private key behind any public key the network has seen. Proof-of-work is a hash search and is not broken the same way. QSafe Coin changes only the part that is.</p>
-  <div class="grid">
-    <div class="card"><h3>Hash-based addresses</h3><p>Winternitz one-time signatures under a Merkle tree. An address commits to the tree root, so no public key is published until you spend.</p></div>
-    <div class="card"><h3>ML-DSA option</h3><p>NIST's standardised lattice signature (FIPS&nbsp;204) as a stateless alternative: no key budget, larger public key.</p></div>
-    <div class="card"><h3>Bitcoin's economics</h3><p>50&nbsp;QSC subsidy, halving every 210,000 blocks, 21M cap, difficulty retargeting capped at 4×, coinbase maturity.</p></div>
-    <div class="card"><h3>QR payments</h3><p>Receive with a QR code, pay by scanning it in the browser or with <code>qsafecoin send --qr</code>. Addresses use checksummed Bech32m.</p></div>
-    <div class="card"><h3>Mine from the CLI</h3><p><code>qsafecoin miner</code> mines for any node on all your cores, like a pool miner, using block templates over the API.</p></div>
-    <div class="card"><h3>Tested</h3><p>Rust, 68 tests, 100% line and function coverage, plus end-to-end runs with two live miners.</p></div>
-  </div>
-</section>
-
-<section id="quickstart">
-  <h2>Quick start</h2>
-<pre><span class="c"># download a binary from Releases, or build from source:</span>
-git clone https://github.com/OWNER/qsafecoin &amp;&amp; cd qsafecoin
-cargo build --release
-
-<span class="c"># two connected miner nodes with web wallets, in one terminal:</span>
-./target/release/qsafecoin demo                 <span class="c"># open http://127.0.0.1:8333 and :8334</span>
-
-<span class="c"># wallets, QR payments and mining from the command line:</span>
-qsafecoin wallet new alice.json
-qsafecoin receive --wallet alice.json --amount 2.5 --png pay-me.png
-qsafecoin send --wallet bob.json --node 127.0.0.1:8333 --qr pay-me.png
-qsafecoin miner --node 127.0.0.1:8333 --wallet alice.json</pre>
-</section>
-
-<section>
-  <h2>The cost of quantum safety</h2>
-  <table>
-    <tr><th>Signature</th><th>Transaction size</th><th>Verify (1 core)</th><th>State</th></tr>
-    <tr><td>Hash-based (WOTS+ / Merkle, h=6)</td><td>2,444 B</td><td>≈ 41 µs</td><td>one-time key counter</td></tr>
-    <tr><td>ML-DSA-44</td><td>3,820 B</td><td>≈ 176 µs</td><td>none</td></tr>
-    <tr><td>Bitcoin (ECDSA / Schnorr), for reference</td><td>a few hundred bytes</td><td>—</td><td>none</td></tr>
-  </table>
-  <p style="color:var(--mut);font-size:14px;margin-top:10px">Measured with the reference implementation on one laptop; see §8 of the white paper.</p>
-</section>
-
-<section>
-  <div class="warn"><b>Experimental software.</b> QSafe Coin is a research prototype. It has not been audited, no public network is operated, and its hash-chain construction is not a standardised scheme. Do not use it to store real value. See §12 of the white paper for the known limitations.</div>
-</section>
-
-<footer>MIT licensed · <a href="whitepaper.html">White paper</a> · <a href="https://github.com/OWNER/qsafecoin">Source</a> · <a href="https://bitcoin.org/bitcoin.pdf">Bitcoin white paper</a> (the design this builds on)</footer>
+<div class="grid">
+  <div class="card"><h3>Quantum-resistant</h3><p>Ownership is proven with hash-based one-time signatures under a Merkle tree, or NIST's ML-DSA. Shor's algorithm has no elliptic curve to attack, and no public key is revealed until you spend.</p></div>
+  <div class="card"><h3>Bitcoin's economics</h3><p>50&nbsp;QSC block reward, halving every 210,000 blocks, a 21&nbsp;million cap, no premine. The same proof-of-work, the same longest-chain rule.</p></div>
+  <div class="card"><h3>One command to join</h3><p><code>qsafecoin start</code> creates a wallet, connects to the network, starts mining and opens a web wallet. Works from behind a home router: no port forwarding.</p></div>
+  <div class="card"><h3>Pay with QR codes</h3><p>Show a QR to get paid; scan one with your webcam or <code>qsafecoin send --qr</code> to pay. Addresses are checksummed (<code>qsc1…</code>) so typos are caught.</p></div>
+  <div class="card"><h3>Mine from the command line</h3><p>Run <code>qsafecoin miner</code> against any node and every core goes to work. Rewards land in your own wallet.</p></div>
+  <div class="card"><h3>Read the code</h3><p>About 2,800 lines of Rust, 77 tests, 100% line coverage, and a <a href="whitepaper.html">white paper</a> that explains every design choice, including the weaknesses.</p></div>
 </div>
+
+<h2>How it works</h2>
+<ol class="steps">
+  <li><h3>Get the app</h3><p><a href="download.html">Download</a> one file for macOS, Linux or Windows. There is nothing to install.</p></li>
+  <li><h3>Run <code>qsafecoin start</code></h3><p>It makes you a wallet, joins the network and starts mining. Open <code>http://127.0.0.1:8333</code> for the web wallet.</p></li>
+  <li><h3>Earn, then spend</h3><p>Mined coins become spendable after a few blocks. Send them to any <code>qsc1…</code> address or by scanning a QR code.</p></li>
+</ol>
+<img class="shot" src="assets/ui.png" alt="The QSafe Coin web wallet" loading="lazy">
+
+<h2>Status</h2>
+<div class="warn"><b>No public seed node is listed in this release yet.</b> <code>qsafecoin start</code> still works: it mines on its own chain and joins any network as soon as you give it a seed (<code>--seed HOST:PORT</code>). Running a seed takes about two minutes: <a href="run-a-seed.html">see how</a>.</div>
+<div class="warn"><b>This is experimental software.</b> It has not been audited, the coins have no market value, and the signature construction is not yet a standardised scheme. Try it, review it, break it, but don't store anything you care about in it. See the <a href="faq.html">FAQ</a> and §12 of the <a href="whitepaper.html">white paper</a>.</div>
+
+</div></main>
+<footer class="site"><div class="wrap">
+  <div class="cols">
+    <div><b>QSafe Coin</b><br>Open-source, quantum-resistant peer-to-peer money.<br>MIT licensed &middot; v0.1.0</div>
+    <div><a href="download.html">Download</a><br><a href="get-started.html">Get started</a><br><a href="faq.html">FAQ</a></div>
+    <div><a href="whitepaper.html">White paper</a><br><a href="developers.html">Developers</a><br><a href="https://github.com/harsh-mody/qsafecoin">Source code</a></div>
+    <div><a href="https://github.com/harsh-mody/qsafecoin/releases">Releases</a><br><a href="https://github.com/harsh-mody/qsafecoin/issues">Report an issue</a><br><a href="https://bitcoin.org/bitcoin.pdf">Bitcoin white paper</a></div>
+  </div>
+  <p style="margin-top:22px">Experimental research software. Not audited. Not an investment, and not for storing real value.</p>
+</div></footer>
+<script src="assets/site.js"></script>
 </body>
 </html>

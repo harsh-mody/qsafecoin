@@ -2,10 +2,10 @@
 
 **A post-quantum, Bitcoin-style cryptocurrency.** Bitcoin's proof-of-work, 21 million cap and halving schedule, with ownership secured by **hash-based one-time signatures** (or **ML-DSA**, FIPS 204) instead of elliptic curves, so a quantum computer running Shor's algorithm cannot forge a payment.
 
-[![CI](https://github.com/OWNER/qsafecoin/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/qsafecoin/actions/workflows/ci.yml)
+[![CI](https://github.com/harsh-mody/qsafecoin/actions/workflows/ci.yml/badge.svg)](https://github.com/harsh-mody/qsafecoin/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-📄 **[White paper](https://OWNER.github.io/qsafecoin/whitepaper.html)** ([PDF](https://OWNER.github.io/qsafecoin/whitepaper.pdf)) · 🌐 **[Project site](https://OWNER.github.io/qsafecoin/)** · 📦 **[Releases](https://github.com/OWNER/qsafecoin/releases/latest)**
+🌐 **[Website](https://harsh-mody.github.io/qsafecoin/)** · 📄 **[White paper](https://harsh-mody.github.io/qsafecoin/whitepaper.html)** ([PDF](https://harsh-mody.github.io/qsafecoin/whitepaper.pdf)) · 📦 **[Releases](https://github.com/harsh-mody/qsafecoin/releases/latest)**
 
 ![The QSafe Coin web wallet](docs/assets/ui.png)
 
@@ -17,10 +17,10 @@
 
 ## Install
 
-Download a binary for your platform from the [latest release](https://github.com/OWNER/qsafecoin/releases/latest), or build from source with a recent stable Rust toolchain:
+Download a binary for your platform from the [latest release](https://github.com/harsh-mody/qsafecoin/releases/latest), or build from source with a recent stable Rust toolchain:
 
 ```bash
-git clone https://github.com/OWNER/qsafecoin
+git clone https://github.com/harsh-mody/qsafecoin
 cd qsafecoin
 cargo build --release
 ./target/release/qsafecoin --help
@@ -28,25 +28,31 @@ cargo build --release
 
 ## Quick start
 
-The fastest way to see it work is the demo: two connected miner nodes, each with its own wallet and web UI, in **one terminal**.
-
 ```bash
-qsafecoin demo
+qsafecoin start
 ```
 
-Open <http://127.0.0.1:8333> and <http://127.0.0.1:8334>. In each page you can create wallets, start or stop mining, send coins and see activity. To pay a wallet on the *other* node, click **Receive (QR)** there and scan the code (or copy the `qsc1…` address) in the first page.
+That's it. `start` creates a wallet in `~/.qsafecoin`, connects to the network's seed nodes, starts mining, and serves the web wallet at <http://127.0.0.1:8333>, where you can see your balance, receive by QR, scan to pay, and watch confirmations. You don't need to open a port or configure your router: your node only makes outbound connections and polls its seeds for new blocks and payments.
 
-For a single node with a persistent wallet folder:
-
-```bash
-qsafecoin ui --home ~/qsafecoin      # then open http://127.0.0.1:8333
+```text
+$ qsafecoin start
+node listening on http://127.0.0.1:8333
+wallet:  qsc1xr532zk7vvtaf06hy6enl9lzfshfhf3dnzfpgjjsxpc2cmeklc8qjjgw88
+network: following 1 peer(s): seed.example.com:8333
+mining: on (rewards go to your wallet; open the URL above to watch it)
 ```
 
-> Both commands use the **fast** chain profile (10-second blocks) so you can see results immediately. Use `--chain btc` for Bitcoin's real 10-minute / 2016-block schedule. All nodes on a network must use the same profile.
+> **No seed yet?** The seed list shipped in a release lives in [`network/seeds.txt`](network/seeds.txt). If it's empty, `start` mines on its own chain and joins a network as soon as you pass `--seed HOST:PORT`. Anyone can host a seed in about two minutes: see [Run a seed node](https://harsh-mody.github.io/qsafecoin/run-a-seed.html) (systemd, Docker and Fly.io files are included).
+
+Just want to see it work on one machine? `qsafecoin demo` runs two connected miner nodes, each with its own wallet and web UI (<http://127.0.0.1:8333> and `:8334`), in one terminal. To pay a wallet on the *other* node, click **Receive (QR)** there and scan the code (or copy the `qsc1…` address) in the first page.
+
+> `start` and `demo` use the **fast** chain profile (10-second blocks) so you can see results immediately. Use `--chain btc` for Bitcoin's real 10-minute / 2016-block schedule. All nodes on a network must use the same profile.
 
 ## CLI reference
 
 ```text
+qsafecoin start     [--home ~/.qsafecoin] [--no-mine] [--seed HOST:PORT]...   join the network, own a wallet, mine, web wallet
+qsafecoin seed      [--listen 0.0.0.0:8333] [--home DIR] [--seed HOST:PORT]...  public node for others to connect to
 qsafecoin demo      [--nodes 2] [--port 8333] [--home demo]    connected miner nodes + web UIs in one terminal
 qsafecoin ui        [--listen 127.0.0.1:8333] [--home DIR]     one node + web UI
 
@@ -59,7 +65,7 @@ qsafecoin balance   --node HOST:PORT (ADDRESS | --wallet FILE)
 
 qsafecoin miner     --node HOST:PORT --wallet FILE [--blocks N] [--threads N]
 qsafecoin mine      --wallet FILE --data FILE [--blocks N]            solo-mine a local chain file
-qsafecoin node      [--listen A] [--wallet F] [--wallets-dir D] [--data F] [--peer HOST:PORT]... [--mine]
+qsafecoin node      [--listen A] [--wallet F] [--wallets-dir D] [--data F] [--peer HOST:PORT]... [--mine] [--advertise HOST:PORT] [--public]
 qsafecoin bench                                                       time signing, verifying and mining
 ```
 
@@ -99,8 +105,10 @@ Addresses are Bech32m (`qsc1…`), whose checksum catches typos. `send` checks t
 
 ## Mining
 
+`qsafecoin start` mines to your own wallet out of the box. To mine for a node elsewhere (for example a seed), use the external miner:
+
 ```bash
-# 1. run a node (it needs no wallet of its own)
+# 1. a node somewhere (it needs no wallet of its own)
 qsafecoin node --listen 127.0.0.1:8333 --data chain.jsonl
 
 # 2. mine for it from any machine that can reach it; rewards go to YOUR wallet
@@ -111,7 +119,7 @@ qsafecoin miner --node 127.0.0.1:8333 --wallet miner.json
 qsafecoin balance --node 127.0.0.1:8333 --wallet miner.json
 ```
 
-`miner` fetches a block template, searches for a nonce on all cores (about 110 MH/s on one laptop; the first 64 header bytes are hashed once so each attempt is a single compression) and submits the block. It refreshes the template periodically so it never works long on a stale tip. `qsafecoin node --mine` / the web UI's *Start mining* mine to a wallet the node itself holds.
+`miner` fetches a block template, searches for a nonce on all cores (about 110 MH/s on one laptop; the first 64 header bytes are hashed once so each attempt is a single compression) and submits the block. It refreshes the template periodically so it never works long on a stale tip. `start`, `node --mine` and the web UI's *Start mining* mine to a wallet the node itself holds. `--node` defaults to `127.0.0.1:8333`, so on the machine running `start` you can simply run `qsafecoin miner --wallet miner.json`.
 
 ## How it works
 
@@ -122,9 +130,9 @@ qsafecoin balance --node 127.0.0.1:8333 --wallet miner.json
 | **Accounts** | balance + nonce + one-time-key floor per address (not UTXOs) |
 | **Signatures** | WOTS+-style Winternitz one-time signatures under a Merkle tree (2,356 B at 64 keys), or ML-DSA-44 (3,732 B incl. public key) |
 | **Addresses** | hash commitment to the Merkle root (or ML-DSA key), shown as Bech32m `qsc1…` |
-| **Network** | line-delimited JSON over TCP with acknowledgements; HTTP + web UI on the same port |
+| **Network** | line-delimited JSON over TCP; HTTP + web UI on the same port. Outbound-only nodes push to and poll **seed nodes**, which run in a locked-down public mode |
 
-The [white paper](https://OWNER.github.io/qsafecoin/whitepaper.html) explains the design, the attacker-success tables, the size/speed trade-offs and the known weaknesses in the style of Bitcoin's.
+The [white paper](https://harsh-mody.github.io/qsafecoin/whitepaper.html) explains the design, the attacker-success tables, the size/speed trade-offs and the known weaknesses in the style of Bitcoin's.
 
 ## Limitations
 
@@ -139,7 +147,7 @@ Full list: white paper §12 and [SECURITY.md](SECURITY.md).
 ## Development
 
 ```bash
-cargo test                                   # 68 tests: unit, integration, live multi-node network
+cargo test                                   # 77 tests: unit, integration, live multi-node network
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 cargo llvm-cov --ignore-filename-regex 'main.rs|tests/'    # needs cargo-llvm-cov; 100% lines & functions
@@ -147,7 +155,7 @@ node tests/js/qr_roundtrip.js qsc1...        # checks the web UI's QR generator 
 ./scripts/build-whitepaper.sh                # rebuild docs/whitepaper.pdf (needs Chrome/Chromium)
 ```
 
-Layout: `src/` (library + CLI), `ui/` (single-file web wallet and bundled QR libraries), `tests/`, `docs/` (GitHub Pages site and white paper), `.github/workflows/` (CI, release, Pages). See [CONTRIBUTING.md](CONTRIBUTING.md).
+Layout: `src/` (library + CLI), `ui/` (single-file web wallet and bundled QR libraries), `tests/`, `network/seeds.txt` (built-in seed nodes), `site/` + `docs/` (website sources and the generated GitHub Pages site; run `python3 scripts/build-site.py` after editing `site/`), `deploy/`, `Dockerfile` and `fly.toml` (seed-node hosting), `.github/workflows/` (CI, release, Pages). See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Run a QSafe Coin seed node</title>
+<meta name="description" content="Host a public seed node so other people can join the QSafe Coin network: systemd, Docker, or Fly.io.">
+<link rel="canonical" href="https://harsh-mody.github.io/qsafecoin/run-a-seed.html">
+<meta property="og:title" content="Run a QSafe Coin seed node">
+<meta property="og:description" content="Host a public seed node so other people can join the QSafe Coin network: systemd, Docker, or Fly.io.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://harsh-mody.github.io/qsafecoin/assets/ui.png">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="index.html">QSafe<span>Coin</span></a>
+  <nav><a href="download.html">Download</a><a href="get-started.html">Get started</a><a href="wallet.html">Wallet</a><a href="mining.html">Mining</a><a href="network.html">Network</a><a href="developers.html">Developers</a><a href="faq.html">FAQ</a><a href="whitepaper.html">White paper</a><a href="https://github.com/harsh-mody/qsafecoin">GitHub</a></nav>
+</div></header>
+<main><div class="wrap">
+<h1>Run a seed node</h1>
+<p class="lead">A seed is a public, always-on node. It has no wallet and doesn't mine; it stores the chain, relays payments and blocks, and serves newcomers and miners. A $5/month server is plenty.</p>
+<div class="note"><b>What you need:</b> a machine with a public IP address or hostname, and TCP port <b>8333</b> open. Home connections behind NAT or CGNAT usually can't host a seed; use a small cloud server.</div>
+
+<h2>What a seed does and doesn't expose</h2>
+<p><code>qsafecoin seed</code> runs in <b>public mode</b>: the wallet, mining and peer-management endpoints answer <code>403 Forbidden</code>, and a Hello message can't make it connect to arbitrary addresses. It serves the peer protocol and the read-only API, accepts signed payments (<code>POST /api/tx</code>), and lets miners fetch templates and submit blocks. Connections are capped at 256.</p>
+
+<h2>Option 1: a Linux server with systemd</h2>
+<pre><code># download the Linux build from Releases, then:
+sudo install -m755 qsafecoin /usr/local/bin/qsafecoin
+sudo useradd --system --create-home qsafecoin
+sudo curl -o /etc/systemd/system/qsafecoin-seed.service \
+  https://raw.githubusercontent.com/harsh-mody/qsafecoin/main/deploy/qsafecoin-seed.service
+sudo systemctl enable --now qsafecoin-seed
+sudo ufw allow 8333/tcp          # if you use a firewall
+journalctl -u qsafecoin-seed -f  # watch it run</code></pre>
+
+<h2>Option 2: Docker</h2>
+<pre><code>docker run -d --name seed --restart unless-stopped \
+  -p 8333:8333 -v qsafecoin-data:/data \
+  ghcr.io/harsh-mody/qsafecoin:latest</code></pre>
+<p>Or with Compose: clone the repository and run <code>docker compose up -d</code>.</p>
+
+<h2>Option 3: Fly.io</h2>
+<pre><code>git clone https://github.com/harsh-mody/qsafecoin && cd qsafecoin
+fly launch --no-deploy --copy-config      # choose a unique app name
+fly volumes create qsafecoin_data --size 1
+fly deploy                                # your seed: &lt;app&gt;.fly.dev:8333</code></pre>
+
+<h2>Check that it works</h2>
+<pre><code>curl http://YOUR-HOST:8333/api/status
+# {"height":0,"public":true,"peers":[],...}
+
+# from any other computer:
+qsafecoin start --seed YOUR-HOST:8333</code></pre>
+
+<h2>Make it the default</h2>
+<p>Add <code>YOUR-HOST:8333</code> to <a href="https://github.com/harsh-mody/qsafecoin/blob/main/network/seeds.txt"><code>network/seeds.txt</code></a> (open a pull request) and the next release's <code>start</code> connects to it automatically. You can run several seeds and make them follow each other: <code>qsafecoin seed --seed other-seed:8333</code>.</p>
+
+<h2>Be a good operator</h2>
+<ul>
+  <li>Keep it up to date: new releases are announced on <a href="https://github.com/harsh-mody/qsafecoin/releases">GitHub</a>.</li>
+  <li>Keep the data volume: it's your copy of the chain, and re-downloading is slow.</li>
+  <li>This is unaudited research software: don't run it next to things you care about, and keep the host patched.</li>
+</ul>
+
+</div></main>
+<footer class="site"><div class="wrap">
+  <div class="cols">
+    <div><b>QSafe Coin</b><br>Open-source, quantum-resistant peer-to-peer money.<br>MIT licensed &middot; v0.1.0</div>
+    <div><a href="download.html">Download</a><br><a href="get-started.html">Get started</a><br><a href="faq.html">FAQ</a></div>
+    <div><a href="whitepaper.html">White paper</a><br><a href="developers.html">Developers</a><br><a href="https://github.com/harsh-mody/qsafecoin">Source code</a></div>
+    <div><a href="https://github.com/harsh-mody/qsafecoin/releases">Releases</a><br><a href="https://github.com/harsh-mody/qsafecoin/issues">Report an issue</a><br><a href="https://bitcoin.org/bitcoin.pdf">Bitcoin white paper</a></div>
+  </div>
+  <p style="margin-top:22px">Experimental research software. Not audited. Not an investment, and not for storing real value.</p>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

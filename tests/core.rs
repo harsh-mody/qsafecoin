@@ -312,3 +312,17 @@ fn wallet_files_are_owner_only() {
     mw(1).save(&path).unwrap();
     assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
 }
+
+#[test]
+fn seed_list_and_home_directory_helpers() {
+    use qsafecoin::network::*;
+    assert_eq!(
+        parse_seeds("# comment\n\n  seed1.example:8333  \n# x\nseed2.example:8333\n"),
+        ["seed1.example:8333", "seed2.example:8333"]
+    );
+    assert!(parse_seeds("# only comments\n").is_empty());
+    assert!(builtin_seeds().iter().all(|s| s.contains(':')), "shipped seeds are HOST:PORT");
+    assert_eq!(default_home(Some("/home/ann".into()), ".qsafecoin"), std::path::PathBuf::from("/home/ann/.qsafecoin"));
+    assert_eq!(default_home(None, ".qsafecoin"), std::path::PathBuf::from(".qsafecoin"));
+    let _ = user_home(); // depends on the environment; must not panic
+}

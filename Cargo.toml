@@ -6,12 +6,12 @@ rust-version = "1.100"
 description = "QSafe Coin: a post-quantum, Bitcoin-style cryptocurrency (hash-based XMSS and ML-DSA signatures) with a CLI, web UI and QR payments"
 license = "MIT"
 readme = "README.md"
-repository = "https://github.com/OWNER/qsafecoin"
-homepage = "https://OWNER.github.io/qsafecoin"
-documentation = "https://OWNER.github.io/qsafecoin/whitepaper.html"
+repository = "https://github.com/harsh-mody/qsafecoin"
+homepage = "https://harsh-mody.github.io/qsafecoin"
+documentation = "https://harsh-mody.github.io/qsafecoin/whitepaper.html"
 keywords = ["cryptocurrency", "post-quantum", "blockchain", "xmss", "ml-dsa"]
 categories = ["cryptography", "command-line-utilities"]
-exclude = ["/target", "/wallets", "/demo", "/docs", "*.jsonl", "/.github"]
+exclude = ["/target", "/wallets", "/demo", "/docs", "/deploy", "*.jsonl", "/.github", "Dockerfile", "docker-compose.yml", "fly.toml"]
 
 [dependencies]
 fips204 = "0.5.0"

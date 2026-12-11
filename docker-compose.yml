@@ -1,0 +1,15 @@
+# docker compose up -d      -> a public QSafe Coin seed node on port 8333
+services:
+  seed:
+    build: .
+    # or, once released:  image: ghcr.io/harsh-mody/qsafecoin:latest
+    restart: unless-stopped
+    ports:
+      - "8333:8333"
+    volumes:
+      - qsafecoin-data:/data
+    # follow other seeds too (optional):
+    # command: ["seed", "--listen", "0.0.0.0:8333", "--home", "/data", "--seed", "other-seed.example.com:8333"]
+
+volumes:
+  qsafecoin-data:

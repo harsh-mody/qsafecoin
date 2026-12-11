@@ -1,0 +1,39 @@
+<!-- title: The QSafe Coin network | desc: How nodes connect, the chain parameters, seed nodes, and how to join or run part of the network. -->
+<h1>The network</h1>
+<p class="lead">QSafe Coin has no company and no central server. Nodes gossip transactions and blocks to each other, and every node checks every rule itself.</p>
+
+<h2>Seed nodes</h2>
+<p>A new node needs somewhere to start. A <b>seed node</b> is a public node with a known address that newcomers connect to. <code>qsafecoin start</code> follows the seeds built into your release, plus any you add with <code>--seed</code>.</p>
+{{SEEDS}}
+<p>Anyone can run a seed. It makes the network sturdier, and takes a small server and about two minutes: <a href="run-a-seed.html"><b>Run a seed node &rarr;</b></a></p>
+
+<h2>You don't need to open any ports</h2>
+<p>Most people are behind a home router that blocks incoming connections. QSafe Coin is built for that: your node only makes <b>outbound</b> connections. It pushes its blocks and payments to its seeds, and polls them every few seconds for anything new. A public seed relays between everyone who can't be reached directly.</p>
+<p>If you do have a reachable address, pass <code>--advertise HOST:PORT</code> and private peers may connect to you directly.</p>
+
+<h2>Chain parameters</h2>
+<p>All nodes on a network must use the same profile. Choose with <code>--chain</code>.</p>
+<table>
+  <tr><th></th><th><code>fast</code> (default)</th><th><code>btc</code></th></tr>
+  <tr><td>Block time</td><td>10 seconds</td><td>10 minutes</td></tr>
+  <tr><td>Difficulty retarget</td><td>every 20 blocks</td><td>every 2016 blocks</td></tr>
+  <tr><td>Maximum retarget step</td><td colspan="2">4&times; (2 bits), like Bitcoin</td></tr>
+  <tr><td>Reward maturity</td><td>6 blocks</td><td>100 blocks</td></tr>
+  <tr><td>Block reward</td><td colspan="2">50 QSC, halving every 210,000 blocks</td></tr>
+  <tr><td>Maximum supply</td><td colspan="2">20,999,999.9769 QSC (2,099,999,997,690,000 base units; 1 QSC = 10<sup>8</sup> units)</td></tr>
+  <tr><td>Transactions per block</td><td>2,000</td><td>1,000</td></tr>
+  <tr><td>Proof-of-work</td><td colspan="2">SHA-256, leading zero bits; most cumulative work wins</td></tr>
+  <tr><td>Signatures</td><td colspan="2">hash-based (Winternitz + Merkle) or ML-DSA-44</td></tr>
+  <tr><td>Address format</td><td colspan="2">Bech32m, prefix <code>qsc</code></td></tr>
+  <tr><td>Default port</td><td colspan="2">8333 (TCP; the same port serves the peer protocol and HTTP)</td></tr>
+</table>
+<p><code>fast</code> exists so you can see the system working in seconds. <code>btc</code> is Bitcoin's real schedule.</p>
+
+<h2>How a payment travels</h2>
+<ol>
+  <li>You sign a payment and send it to your node (or to any public node: <code>qsafecoin send --node HOST:PORT</code>).</li>
+  <li>The node checks the signature, your balance and the one-time key, and puts it in its <b>mempool</b>.</li>
+  <li>Peers and seeds learn about it, by push or by polling.</li>
+  <li>A miner includes it in a block (highest fee first) and the block spreads the same way.</li>
+  <li>Every further block on top is another <i>confirmation</i>. If a longer chain appears, payments from the abandoned blocks return to the mempool.</li>
+</ol>

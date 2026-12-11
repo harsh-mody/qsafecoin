@@ -9,6 +9,7 @@ pub enum Error {
     InsufficientFunds,
     SelfSend,
     PoolFull,
+    Forbidden,
     KeyReuse,
     WalletExhausted,
     Block(&'static str),
@@ -29,6 +30,7 @@ impl fmt::Display for Error {
             Error::InsufficientFunds => f.write_str("insufficient funds (payments already pending count too)"),
             Error::SelfSend => f.write_str("you can't send coins to yourself"),
             Error::PoolFull => f.write_str("the node's mempool is full"),
+            Error::Forbidden => f.write_str("this endpoint is disabled on public nodes"),
             Error::KeyReuse => {
                 f.write_str("this one-time signing key was already used (wallet out of sync with the chain)")
             }

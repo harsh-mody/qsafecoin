@@ -1,0 +1,2 @@
+# QSafe Coin seed nodes: one HOST:PORT per line. `qsafecoin start` connects to these automatically.
+# Lines starting with # are comments. Add the address of a public node (see docs/run-a-seed.md) and re-release.

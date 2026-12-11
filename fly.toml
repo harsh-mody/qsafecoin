@@ -1,0 +1,24 @@
+# Deploy a public seed on Fly.io:
+#   fly launch --no-deploy --copy-config      (pick a unique app name when asked)
+#   fly volumes create qsafecoin_data --size 1
+#   fly deploy
+# Your seed is then reachable at <app-name>.fly.dev:8333
+app = "qsafecoin-seed"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[mounts]
+  source = "qsafecoin_data"
+  destination = "/data"
+
+[[services]]
+  protocol = "tcp"
+  internal_port = 8333
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[services.ports]]
+    port = 8333

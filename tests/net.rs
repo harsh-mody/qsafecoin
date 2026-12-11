@@ -38,6 +38,10 @@ struct Live {
 }
 
 fn live(p: Params, w: Option<Wallet>, data: Option<PathBuf>) -> Live {
+    live_cfg(p, w, data, |_| {})
+}
+
+fn live_cfg(p: Params, w: Option<Wallet>, data: Option<PathBuf>, cfg: impl FnOnce(&mut Node)) -> Live {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let wallet = w.map(|w| {
@@ -45,7 +49,9 @@ fn live(p: Params, w: Option<Wallet>, data: Option<PathBuf>) -> Live {
         w.save(&path).unwrap();
         (w, path)
     });
-    let node = Arc::new(Node::new(p, &addr, data, wallet).unwrap());
+    let mut node = Node::new(p, &addr, data, wallet).unwrap();
+    cfg(&mut node);
+    let node = Arc::new(node);
     let stop = Arc::new(AtomicBool::new(false));
     let (n, s) = (Arc::clone(&node), Arc::clone(&stop));
     let handle = std::thread::spawn(move || n.serve(listener, &s));
@@ -687,4 +693,117 @@ fn external_miner_api() {
     assert_eq!(jcall(&n, "POST", "/api/block", bad).0, 400); // already have it / stale
     assert_eq!(jcall(&n, "POST", "/api/block", json!({ "nope": 1 })).0, 400);
     assert_eq!(jcall(&n, "GET", &format!("/api/account/{addr}"), json!(null)).1["balance"], 1000); // test chain: maturity 0
+}
+
+#[test]
+fn a_node_behind_nat_stays_current_by_polling() {
+    // A is reachable. B is not (it never listens): it can only make outbound connections.
+    let a = live(np(), Some(xw(1)), None);
+    for _ in 0..3 {
+        a.node.mine_one().unwrap().unwrap();
+    }
+    let b = offline(np(), Some(xw(2)), None);
+    b.pin_peer(&a.addr);
+    let stop = Arc::new(AtomicBool::new(false));
+    let syncer = {
+        let (n, s) = (Arc::clone(&b), Arc::clone(&stop));
+        std::thread::spawn(move || n.run_sync(&s, Duration::from_millis(30)))
+    };
+    wait_for("B to download A's chain", || b.chain.lock().unwrap().height() == 3);
+    // a payment made at A reaches B's mempool because B polls A's pool
+    let to = to_hex(&[7; 32]);
+    assert_eq!(a.post("/api/send", json!({ "to": to, "amount": 5, "fee": 1 }))["accepted"], true);
+    wait_for("B to receive the pending payment", || b.node_pool_len() == 1);
+    // and B's own block reaches A over B's outbound connection
+    b.mine_one().unwrap().unwrap();
+    wait_for("A to receive B's block", || a.node.chain.lock().unwrap().height() == 4);
+    assert_eq!(a.node.pool.lock().unwrap().len(), 0); // the payment was confirmed in B's block
+    stop.store(true, Ordering::Relaxed);
+    syncer.join().unwrap();
+    a.shutdown();
+}
+
+trait PoolLen {
+    fn node_pool_len(&self) -> usize;
+}
+impl PoolLen for Arc<Node> {
+    fn node_pool_len(&self) -> usize {
+        self.pool.lock().unwrap().len()
+    }
+}
+
+#[test]
+fn dead_peers_are_evicted_but_configured_seeds_are_kept() {
+    let n = offline(np(), None, None);
+    let healthy = live(np(), None, None);
+    n.pin_peer("127.0.0.1:3"); // a configured seed that happens to be down
+    n.add_peer("127.0.0.1:2"); // an ordinary peer that is down
+    n.add_peer(&healthy.addr);
+    for _ in 0..4 {
+        n.broadcast(&Msg::Ack, "");
+    }
+    assert_eq!(n.peers.lock().unwrap().len(), 3, "not evicted before 5 consecutive failures");
+    n.broadcast(&Msg::Ack, "");
+    let peers = n.peers.lock().unwrap().clone();
+    assert!(peers.contains(&"127.0.0.1:3".to_string()), "pinned seeds are never dropped");
+    assert!(!peers.contains(&"127.0.0.1:2".to_string()), "dead ordinary peer was dropped");
+    assert!(peers.contains(&healthy.addr), "a healthy peer stays (and its failure count resets on success)");
+    healthy.shutdown();
+}
+
+#[test]
+fn public_nodes_lock_down_admin_endpoints_and_ignore_hello() {
+    let mut node = Node::new(np(), "127.0.0.1:1", None, None).unwrap();
+    node.public = true;
+    let n = Arc::new(node);
+    // peers are only those the operator configured: a Hello cannot make us connect anywhere
+    assert_eq!(n.handle_msg(Msg::Hello { addr: "10.0.0.1:1".into() }), Msg::Ack);
+    assert!(n.peers.lock().unwrap().is_empty());
+    for (m, path) in [
+        ("GET", "/api/wallets"),
+        ("POST", "/api/wallets"),
+        ("POST", "/api/wallets/select"),
+        ("POST", "/api/mining"),
+        ("POST", "/api/mine"),
+        ("POST", "/api/send"),
+        ("POST", "/api/peer"),
+    ] {
+        let (code, body) = jcall(&n, m, path, json!({}));
+        assert_eq!(code, 403, "{m} {path}");
+        assert!(body["error"].as_str().unwrap().contains("public nodes"));
+    }
+    // everything the network and miners need still works
+    assert_eq!(jcall(&n, "GET", "/api/status", json!(null)).1["public"], true);
+    assert_eq!(jcall(&n, "GET", "/api/blocks", json!(null)).0, 200);
+    assert_eq!(jcall(&n, "GET", &format!("/api/template?miner={}", to_hex(&[5; 32])), json!(null)).0, 200);
+    assert_eq!(jcall(&n, "POST", "/api/tx", json!({})).0, 400); // reaches validation, not the lockdown
+    // a private node still accepts Hello
+    let private = offline(np(), None, None);
+    private.handle_msg(Msg::Hello { addr: "10.0.0.1:1".into() });
+    assert_eq!(private.peers.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn connection_cap_drops_excess_clients() {
+    let l = live_cfg(np(), None, None, |n| n.max_conns = 0);
+    assert!(request(&l.addr, &Msg::Ack).is_err(), "over the cap: the connection is dropped");
+    l.shutdown();
+    let ok = live_cfg(np(), None, None, |n| n.max_conns = 8);
+    assert_eq!(request(&ok.addr, &Msg::Ack), Ok(Msg::Ack));
+    ok.shutdown();
+}
+
+#[test]
+fn pool_requests_and_pull_errors() {
+    let mut a = xw(1);
+    let n = offline(np(), None, None);
+    let tx = Tx::new_signed(&mut a, [3; 32], 5, 1, 0).unwrap();
+    assert_eq!(n.submit_tx(tx.clone(), ""), Ok(true));
+    assert_eq!(n.handle_msg(Msg::GetPool), Msg::Pool { txs: vec![tx] });
+    assert_eq!(n.handle_msg(Msg::Pool { txs: vec![] }), Msg::Ack);
+    // a peer that answers GetPool with garbage is an error, not a panic
+    let weird = mock(vec![line(&Msg::Blocks { blocks: vec![] }), line(&Msg::Ack)]);
+    assert_eq!(n.pull(&weird), Err(Error::Net("unexpected reply")));
+    let down = "127.0.0.1:1";
+    assert!(n.pull(down).is_err());
 }

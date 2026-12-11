@@ -6,6 +6,7 @@ pub mod cli;
 pub mod error;
 pub mod http;
 pub mod mempool;
+pub mod network;
 pub mod node;
 pub mod qr;
 pub mod storage;

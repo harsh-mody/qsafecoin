@@ -1,0 +1,34 @@
+<!-- title: Mining QSafe Coin | desc: How mining works in QSafe Coin, how to mine from the web wallet or the command line, and how rewards and difficulty behave. -->
+<h1>Mining</h1>
+<p class="lead">Miners package payments into blocks and compete to find a number that makes the block's SHA-256 hash start with enough zero bits. The winner is paid a reward plus the fees. It is Bitcoin's proof-of-work, unchanged.</p>
+
+<h2>The easy way: mining is on by default</h2>
+<pre><code>qsafecoin start</code></pre>
+<p>Your node mines to your own wallet using all CPU cores and processes everyone's payments at the same time. Stop and start it from the <b>Mine</b> box in the web wallet or use <code>--no-mine</code>. There is no pool and no sign-up: you are a full participant.</p>
+
+<h2>Mine for any node from the command line</h2>
+<p>Don't want to run a node on this machine? Point a miner at one. Rewards go to <i>your</i> wallet, wherever the node is.</p>
+<pre><code>qsafecoin wallet new miner.json
+qsafecoin miner --node seed.example.com:8333 --wallet miner.json
+# ...mining for qsc1... on seed.example.com:8333 with 8 thread(s)
+# Mined block #412 (26 bits) in 3.1s ~110.4 MH/s: accepted</code></pre>
+<p>The miner asks the node for a block template, searches for a valid nonce on every core, and submits the result. It refreshes the template every 10 seconds (<code>--refresh-ms</code>) so it never works long on an outdated tip. Use <code>--threads N</code> to leave some CPU free and <code>--blocks N</code> to stop after N blocks. Without <code>--node</code> it talks to the node on your own machine.</p>
+<p>Check what you've earned:</p>
+<pre><code>qsafecoin balance --wallet miner.json
+# balance:  250 QSC
+# maturing: 50 QSC (mining rewards not yet spendable)</code></pre>
+
+<h2>Rewards</h2>
+<table>
+  <tr><td><b>Block reward</b></td><td>50&nbsp;QSC, halving every 210,000 blocks (so the supply tops out at 20,999,999.9769&nbsp;QSC, exactly like Bitcoin)</td></tr>
+  <tr><td><b>Fees</b></td><td>Every payment's fee goes to the miner of the block that includes it, highest fees first</td></tr>
+  <tr><td><b>Maturity</b></td><td>A reward becomes spendable after <b>6</b> blocks on the default <code>fast</code> chain (<b>100</b> on <code>--chain btc</code>), so a reorganisation can't undo coins you've already spent</td></tr>
+  <tr><td><b>Premine</b></td><td>None. The first block has no coins; every coin is mined</td></tr>
+</table>
+
+<h2>Difficulty and speed</h2>
+<p>Difficulty is measured in leading zero bits and retargets automatically so blocks keep arriving at the target spacing: <b>10&nbsp;seconds</b> on the default <code>fast</code> chain, <b>10&nbsp;minutes</b> on <code>--chain btc</code>. A retarget moves difficulty by at most 4&times; at a time, like Bitcoin. A modern laptop does about 110&nbsp;million hashes per second; every attempt costs one SHA-256 compression because the miner reuses the block header's first 64 bytes.</p>
+<p>Your chance of finding the next block equals your share of the network's total hash rate. Mining alone on an empty chain is easy; as more people join, difficulty rises to match.</p>
+
+<h2>Is quantum mining a threat?</h2>
+<p>Grover's algorithm gives a quantum computer at best a square-root speed-up on a hash search, parallelises poorly and needs error-corrected hardware. Because difficulty adapts, quantum miners would raise difficulty for everyone rather than break the system. The white paper discusses this in §11.</p>
