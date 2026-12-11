@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QSafe Coin</title>
+<style>
+:root{--bg:#0b1020;--card:#141b34;--line:#243056;--fg:#e8ecff;--mut:#8b97c7;--acc:#6ee7b7;--acc2:#7c9cff;--bad:#ff7a8a;--warn:#fbbf24}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif}
+header{padding:18px 24px;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+h1{margin:0;font-size:20px}.badge{font-size:11px;border:1px solid var(--acc);color:var(--acc);border-radius:99px;padding:2px 10px}
+.pill{margin-left:auto;display:flex;gap:16px;color:var(--mut);font-size:12px;flex-wrap:wrap}.pill b{color:var(--fg)}
+main{max-width:1100px;margin:0 auto;padding:24px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}.wide{grid-column:1/-1}
+.step{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--acc2);color:#0b1020;font-weight:700;font-size:12px;margin-right:8px}
+h2{margin:0 0 12px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);display:flex;align-items:center}
+.mut{color:var(--mut)}.mono{font-family:ui-monospace,monospace;font-size:12px;word-break:break-all}
+label{display:block;color:var(--mut);font-size:12px}
+input,select{width:100%;background:#0d1328;border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:9px;margin:4px 0 10px;font:inherit}
+button{background:var(--acc2);color:#0b1020;border:0;border-radius:8px;padding:9px 16px;font-weight:600;cursor:pointer}
+button.alt{background:var(--acc)}button.ghost{background:transparent;border:1px solid var(--line);color:var(--fg);padding:6px 12px;font-weight:500}button.stop{background:var(--bad)}
+button:disabled{opacity:.5;cursor:wait}
+.row{display:flex;gap:8px}.row>*{flex:1}.btns{display:flex;gap:8px;flex-wrap:wrap}
+.w{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;display:grid;gap:6px;cursor:pointer}
+.w.on{border-color:var(--acc);background:#10203a}.w .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.bal{font-size:20px;font-weight:700;color:var(--acc)}.tag{font-size:11px;color:var(--mut)}
+.msg{min-height:20px;margin-top:8px;font-size:13px}.err{color:var(--bad)}.ok{color:var(--acc)}
+table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:12px}
+.empty{padding:18px;border:1px dashed var(--line);border-radius:10px;text-align:center;color:var(--mut)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mut);margin-right:6px}.dot.live{background:var(--acc);box-shadow:0 0 8px var(--acc)}
+.qr{background:#fff;padding:10px;border-radius:10px;display:inline-block;line-height:0}.qrbox{display:grid;gap:8px;justify-items:start;padding-top:6px;cursor:default}
+.st{font-size:11px;border-radius:99px;padding:1px 8px;border:1px solid}.st.pending{color:var(--warn);border-color:var(--warn)}.st.confirmed{color:var(--acc);border-color:var(--acc)}.st.immature{color:var(--mut);border-color:var(--mut)}
+.in{color:var(--acc)}.out{color:var(--bad)}
+#scan{position:fixed;inset:0;background:#000c;display:grid;place-items:center;z-index:9}#scan[hidden]{display:none}
+#scan .box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;width:min(92vw,460px)}#scan video{width:100%;border-radius:10px;background:#000}
+</style></head><body>
+<header><h1>QSafe Coin</h1><span class="badge">QSC · post-quantum · hash-based XMSS / ML-DSA</span>
+<div class="pill"><span>height <b id="height">–</b></span><span>difficulty <b id="bits">–</b> bits</span><span>mempool <b id="pool">0</b></span><span>peers <b id="peers">0</b></span><span>max supply <b id="supply">–</b> QSC</span></div></header>
+<main>
+
+<section class="card"><h2><span class="step">1</span>Wallets</h2>
+<div id="wallets"></div>
+<div class="row"><div><label>Type</label><select id="scheme"><option value="xmss">Hash-based (XMSS)</option><option value="mldsa">Lattice (ML-DSA)</option></select></div>
+<div id="hbox"><label>One-time keys</label><select id="keys"><option value="4">16</option><option value="6" selected>64</option><option value="8">256</option><option value="10">1024</option></select></div></div>
+<label>Name (optional)</label><input id="wname" placeholder="e.g. alice" maxlength="32">
+<button class="alt" id="create">Create wallet</button><div class="msg" id="wmsg"></div></section>
+
+<section class="card"><h2><span class="step">2</span>Mine</h2>
+<p class="mut" style="margin-top:0">Rewards go to the <b style="color:var(--fg)">selected</b> wallet<span id="miner"></span>, and become spendable after <b id="mat">–</b> more blocks (like Bitcoin).</p>
+<p><span class="dot" id="dot"></span><span id="mstate">Idle</span> · block reward <b id="sub">–</b> QSC</p>
+<div class="btns"><button class="alt" id="mtoggle">Start mining</button><button class="ghost" id="mine1">Mine one block</button></div>
+<div class="msg" id="mmsg"></div></section>
+
+<section class="card"><h2><span class="step">3</span>Send</h2>
+<label>From</label><select id="from"></select>
+<label>To</label><select id="toSel"></select>
+<div id="custom"><input id="toAddr" placeholder="qsc1… address (paste or scan)">
+<div class="btns" style="margin:-4px 0 10px"><button class="ghost" id="scanBtn">📷 Scan QR</button><label class="ghost" style="border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;color:var(--fg)">🖼 Upload QR image<input id="qrFile" type="file" accept="image/*" hidden></label></div></div>
+<div class="row"><div><label>Amount (QSC)</label><input id="amt" type="number" min="0" step="0.00000001" placeholder="1.5"></div>
+<div><label>Fee (QSC)</label><input id="fee" type="number" min="0" step="0.00000001" value="0.0000001"></div></div>
+<button id="send">Sign &amp; send</button><div class="msg" id="smsg"></div>
+<p class="tag">To pay a wallet on <i>another</i> node, open that node's page, click <b>Receive</b> on its wallet, and scan or copy the address. Payments wait in the mempool until a block includes them.</p></section>
+
+<section class="card wide"><h2>Activity — <span id="actname" style="margin-left:6px;color:var(--fg)">selected wallet</span></h2>
+<table><thead><tr><th></th><th>Details</th><th>Amount</th><th>Status</th></tr></thead><tbody id="act"></tbody></table></section>
+<section class="card wide"><h2>Recent blocks</h2><table><thead><tr><th>#</th><th>Hash</th><th>Txs</th><th>Bits</th><th>Miner</th><th>Time</th></tr></thead><tbody id="blocks"></tbody></table></section>
+<section class="card wide"><h2>Mempool</h2><table><thead><tr><th>From</th><th>To</th><th>Amount</th><th>Fee</th><th>Nonce</th></tr></thead><tbody id="mem"></tbody></table></section>
+<section class="card wide"><h2>Network</h2><div class="row"><input id="peer" placeholder="host:port of another node"><button class="ghost" id="addpeer" style="flex:0 0 auto">Connect &amp; sync</button></div><div class="msg" id="pmsg"></div></section>
+</main>
+
+<div id="scan" hidden><div class="box"><h2>Scan a QSC payment QR</h2><video id="vid" playsinline muted></video><canvas id="cv" hidden></canvas>
+<div class="msg" id="scanmsg">Point the camera at a QR code…</div><button class="ghost" id="scanClose">Cancel</button></div></div>
+
+<script src="/qrcode.js"></script><script src="/jsqr.js"></script>
+<script>
+const $=id=>document.getElementById(id),short=h=>h.length>20?h.slice(0,9)+'…'+h.slice(-6):h,E=1e8;
+const coins=n=>(n/E).toLocaleString(undefined,{maximumFractionDigits:8});
+const api=(p,b)=>fetch('/api/'+p,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json());
+const say=(id,t,ok)=>{$(id).textContent=t;$(id).className='msg '+(ok?'ok':'err')};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let wallets=[],busy=false,maturity=0,openQR=new Set();
+
+/* ---------- QR: payment URI  qsc:ADDRESS?amount=1.5 ---------- */
+function uri(addr,amount){return 'qsc:'+addr+(amount>0?'?amount='+amount:'')}
+function drawQR(canvas,text){
+  const q=qrcode(0,'M');q.addData(text);q.make();
+  const n=q.getModuleCount(),px=5,m=4,size=(n+2*m)*px;
+  canvas.width=canvas.height=size;const c=canvas.getContext('2d');
+  c.fillStyle='#fff';c.fillRect(0,0,size,size);c.fillStyle='#000';
+  for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))c.fillRect((k+m)*px,(r+m)*px,px,px);
+}
+function parseURI(t){
+  t=t.trim();const body=t.replace(/^qsc:/i,'');const [addr,query='']=body.split('?');
+  if(!/^(qsc1[023456789acdefghjklmnpqrstuvwxyz]{40,}|[0-9a-fA-F]{64})$/.test(addr))return null;
+  return {addr,amount:new URLSearchParams(query).get('amount')};
+}
+function applyScanned(text){
+  const p=parseURI(text);if(!p)return false;
+  $('toSel').value='__custom';onToChange();$('toAddr').value=p.addr;
+  if(p.amount&&+p.amount>0)$('amt').value=p.amount;
+  say('smsg','Scanned '+short(p.addr)+(p.amount?' · '+p.amount+' QSC':'')+' — check the details, then send',true);
+  return true;
+}
+let stream=null,scanning=false;
+async function startScan(){
+  $('scan').hidden=false;say('scanmsg','Starting camera…',true);
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}
+  catch(e){return say('scanmsg','Camera unavailable ('+e.name+'). Use "Upload QR image" instead.',false)}
+  const v=$('vid');v.srcObject=stream;await v.play();scanning=true;say('scanmsg','Point the camera at a QR code…',true);
+  const cv=$('cv'),ctx=cv.getContext('2d',{willReadFrequently:true});
+  (function tick(){
+    if(!scanning)return;
+    if(v.videoWidth){cv.width=v.videoWidth;cv.height=v.videoHeight;ctx.drawImage(v,0,0);
+      const img=ctx.getImageData(0,0,cv.width,cv.height),code=jsQR(img.data,img.width,img.height);
+      if(code){if(applyScanned(code.data))return stopScan();say('scanmsg','That QR is not a QSC address',false)}}
+    requestAnimationFrame(tick);
+  })();
+}
+function stopScan(){scanning=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('scan').hidden=true}
+$('scanBtn').onclick=startScan;$('scanClose').onclick=stopScan;
+$('qrFile').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;const img=new Image();
+  img.onload=()=>{const cv=$('cv'),c=cv.getContext('2d',{willReadFrequently:true});cv.width=img.width;cv.height=img.height;c.drawImage(img,0,0);
+    const d=c.getImageData(0,0,cv.width,cv.height),code=jsQR(d.data,d.width,d.height);
+    say('smsg',code?(applyScanned(code.data)?'':'That QR is not a QSC address'):'No QR code found in that image',false);};
+  img.src=URL.createObjectURL(f);e.target.value='';
+};
+
+/* ---------- wallets ---------- */
+function renderWallets(){
+  const box=$('wallets');
+  if(!wallets.length){box.innerHTML='<div class="empty">No wallets yet.<br>Create your first one below to get started.</div>';return}
+  box.innerHTML=wallets.map(w=>`<div class="w ${w.active?'on':''}" data-a="${w.address}">
+    <div class="top"><b>${esc(w.name)}</b><span class="bal">${coins(w.balance)} QSC</span></div>
+    ${w.pending_rewards?`<div class="tag">+ ${coins(w.pending_rewards)} QSC mining rewards maturing</div>`:''}
+    <div class="mono">${w.bech32}</div>
+    <div class="tag">${w.scheme==='Xmss'?'Hash-based · '+w.remaining_keys+' one-time keys left':'Lattice ML-DSA · unlimited'}${w.active?' · <b style="color:var(--acc)">selected (mining here)</b>':' · click to select'}</div>
+    <div class="btns"><button class="ghost" data-copy="${w.bech32}">Copy address</button><button class="ghost" data-qr="${w.address}">${openQR.has(w.address)?'Hide QR':'Receive (QR)'}</button></div>
+    ${openQR.has(w.address)?`<div class="qrbox"><div class="qr"><canvas data-draw="${w.address}"></canvas></div><label>Request amount (optional, QSC)</label><input data-amt="${w.address}" type="number" min="0" step="0.00000001" placeholder="any amount"><div class="tag">Scan with another QSafe Coin page to pay this wallet.</div></div>`:''}</div>`).join('');
+  box.querySelectorAll('.w').forEach(el=>el.onclick=async ev=>{
+    if(ev.target.closest('button,input,.qrbox'))return;await api('wallets/select',{address:el.dataset.a});refresh()});
+  box.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(b.dataset.copy);b.textContent='Copied ✓';setTimeout(()=>b.textContent='Copy address',1200)});
+  box.querySelectorAll('[data-qr]').forEach(b=>b.onclick=()=>{const a=b.dataset.qr;openQR.has(a)?openQR.delete(a):openQR.add(a);renderWallets();paintQR()});
+  box.querySelectorAll('[data-amt]').forEach(i=>i.oninput=()=>paintQR(i.dataset.amt,i.value));
+  paintQR();
+}
+function paintQR(addr,amount){
+  document.querySelectorAll('canvas[data-draw]').forEach(cv=>{
+    const w=wallets.find(x=>x.address===cv.dataset.draw);if(!w)return;
+    const amt=(addr===w.address?amount:document.querySelector(`[data-amt="${w.address}"]`)?.value)||0;
+    drawQR(cv,uri(w.bech32,+amt));
+  });
+}
+function onToChange(){$('custom').hidden=$('toSel').value!=='__custom'}
+function renderSelects(){
+  const keep=[$('from').value,$('toSel').value];
+  $('from').innerHTML=wallets.map(w=>`<option value="${w.address}">${esc(w.name)} — ${coins(w.balance)} QSC</option>`).join('')||'<option value="">(create a wallet first)</option>';
+  if(keep[0]&&wallets.some(w=>w.address===keep[0]))$('from').value=keep[0];
+  else if(wallets.length)$('from').value=(wallets.find(w=>w.active)||wallets[0]).address;
+  const others=wallets.filter(w=>w.address!==$('from').value);   // never offer "send to myself"
+  $('toSel').innerHTML=others.map(w=>`<option value="${w.address}">${esc(w.name)} (${short(w.bech32)})</option>`).join('')+'<option value="__custom">Another address (paste or scan)…</option>';
+  const still=[...$('toSel').options].some(o=>o.value===keep[1]);
+  $('toSel').value=still?keep[1]:(others.length?others[0].address:'__custom');
+  onToChange();
+}
+const icon={sent:'<span class="out">↑ sent</span>',received:'<span class="in">↓ received</span>',mined:'<span class="in">⛏ mined</span>'};
+function statusBadge(a){
+  if(a.status==='pending')return '<span class="st pending">pending</span>';
+  if(a.status==='immature')return `<span class="st immature">matures in ${Math.max(maturity+1-a.confirmations,0)} blocks</span>`;
+  return `<span class="st confirmed">${a.confirmations} confirmation${a.confirmations==1?'':'s'}</span>`;
+}
+async function refresh(){
+  if(busy)return;
+  const [s,ws]=await Promise.all([api('status'),api('wallets')]);
+  wallets=ws;maturity=s.maturity;
+  $('height').textContent=s.height;$('bits').textContent=s.next_bits;$('pool').textContent=s.mempool;$('peers').textContent=s.peers.length;
+  $('sub').textContent=coins(s.subsidy);$('supply').textContent=coins(s.max_supply);$('mat').textContent=s.maturity;
+  $('dot').className='dot'+(s.mining?' live':'');$('mstate').textContent=s.mining?'Mining…':'Idle';
+  $('mtoggle').textContent=s.mining?'Stop mining':'Start mining';$('mtoggle').className=s.mining?'stop':'alt';
+  const a=ws.find(w=>w.active);$('miner').textContent=a?' ('+a.name+')':'';
+  if(!refresh.once&&ws.length){refresh.once=true;if(location.hash==='#receive'){openQR.add((ws.find(w=>w.active)||ws[0]).address)}}  // deep link: page#receive opens the QR
+  const focus=document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.amt;
+  if(!focus){renderWallets();renderSelects()}
+  if(a){
+    $('actname').textContent=a.name;
+    const h=await api('history/'+a.address),name={};ws.forEach(w=>name[w.bech32]=w.name);
+    $('act').innerHTML=h.map(x=>`<tr><td>${icon[x.kind]}</td><td class="mono">${x.kind==='mined'?'block #'+x.height:(x.kind==='sent'?'to ':'from ')+esc(name[x.peer]||short(x.peer))}${x.kind==='sent'&&x.fee?' <span class="mut">(fee '+coins(x.fee)+')</span>':''}</td><td>${x.kind==='sent'?'−':'+'}${coins(x.amount)}</td><td>${statusBadge(x)}</td></tr>`).join('')||'<tr><td colspan=4 class="mut">No activity yet</td></tr>';
+  }else $('act').innerHTML='<tr><td colspan=4 class="mut">Create a wallet to see activity</td></tr>';
+  const mine=new Set(ws.map(w=>w.address));
+  const b=await api('blocks?limit=10');
+  $('blocks').innerHTML=b.map(x=>`<tr><td>${x.height}</td><td class="mono">${short(x.hash)}</td><td>${x.txs}</td><td>${x.bits}</td><td class="mono">${mine.has(x.miner)?'<b>you</b>':short(x.miner)}</td><td>${new Date(x.time*1000).toLocaleTimeString()}</td></tr>`).join('');
+  const m=await api('mempool');
+  $('mem').innerHTML=m.map(t=>`<tr><td class="mono">${mine.has(t.from)?'<b>you</b>':short(t.from)}</td><td class="mono">${mine.has(t.to)?'<b>you</b>':short(t.to)}</td><td>${coins(t.amount)}</td><td>${coins(t.fee)}</td><td>${t.nonce}</td></tr>`).join('')||'<tr><td colspan=5 class="mut">empty</td></tr>';
+}
+const guard=(btn,fn)=>async()=>{busy=true;btn.disabled=true;try{await fn()}finally{busy=false;btn.disabled=false;refresh()}};
+$('scheme').onchange=()=>$('hbox').hidden=$('scheme').value!=='xmss';
+$('toSel').onchange=onToChange;$('from').onchange=renderSelects;
+$('create').onclick=guard($('create'),async()=>{
+  say('wmsg','Creating… (larger key sets take a moment)',true);
+  const r=await api('wallets',{scheme:$('scheme').value,height:+$('keys').value,name:$('wname').value.trim()});
+  if(r.error)return say('wmsg',r.error,false);
+  say('wmsg','Created '+short(r.bech32),true);$('wname').value='';
+});
+$('mtoggle').onclick=guard($('mtoggle'),async()=>{
+  const on=$('mtoggle').textContent.startsWith('Start');
+  const r=await api('mining',{on});say('mmsg',r.error||(on?'Mining started':'Mining stopped'),!r.error);
+});
+$('mine1').onclick=guard($('mine1'),async()=>{
+  say('mmsg','Mining…',true);const r=await api('mine',{});
+  say('mmsg',r.error||(r.mined?'Mined block #'+r.block.height:'Another block arrived first'),!r.error);
+});
+$('send').onclick=guard($('send'),async()=>{
+  const to=$('toSel').value==='__custom'?$('toAddr').value.trim():$('toSel').value;
+  const r=await api('send',{from:$('from').value||undefined,to,amount:Math.round($('amt').value*E),fee:Math.round($('fee').value*E)});
+  say('smsg',r.error||(r.accepted?'Sent! Waiting for a block to confirm it — see Activity below.':'Already known'),!r.error);
+});
+$('addpeer').onclick=guard($('addpeer'),async()=>{
+  const r=await api('peer',{addr:$('peer').value.trim()});
+  say('pmsg',r.error||(r.reachable?'Connected'+(r.synced?' and synced':''):'Unreachable'),!r.error&&r.reachable);
+});
+document.title='QSafe Coin · '+location.host;
+refresh();setInterval(refresh,2500);
+</script></body></html>

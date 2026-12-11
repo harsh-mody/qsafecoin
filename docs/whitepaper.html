@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QSafe Coin: A Post-Quantum Peer-to-Peer Electronic Cash System</title>
+<meta name="description" content="QSafe Coin keeps Bitcoin's proof-of-work and economics but secures ownership with hash-based one-time signatures (and optionally ML-DSA), so a quantum computer cannot forge them.">
+<style>
+  @page { size: Letter; margin: 0.9in 1in 0.9in 1in; @bottom-center { content: counter(page); font: 10pt "Times New Roman", Times, serif; color: #444; } }
+  :root { color-scheme: light; }
+  html { background: #f3f3f3; }
+  body { font: 11.5pt/1.38 "Times New Roman", Times, "Liberation Serif", serif; color: #111; background: #fff; max-width: 6.6in; margin: 0 auto; padding: 0.9in 1in; box-sizing: content-box; text-align: justify; hyphens: auto; }
+  h1 { font-size: 17pt; text-align: center; margin: 0 0 0.35em; line-height: 1.2; font-weight: bold; }
+  .author { text-align: center; margin: 0; font-size: 12pt; }
+  .meta { text-align: center; font-size: 10.5pt; color: #333; margin: 0.15em 0 1.1em; }
+  .abstract { margin: 0 0.45in 1.2em; font-size: 10.5pt; }
+  .abstract b { font-weight: bold; }
+  h2 { font-size: 12.5pt; margin: 1.35em 0 0.35em; font-weight: bold; break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 1em 0 0.25em; font-style: italic; font-weight: bold; break-after: avoid; }
+  p { margin: 0.55em 0; orphans: 3; widows: 3; }
+  ol, ul { margin: 0.4em 0 0.6em; padding-left: 1.5em; } li { margin: 0.15em 0; }
+  figure { margin: 1em 0; text-align: center; break-inside: avoid; }
+  figcaption { font-size: 10pt; margin-top: 0.3em; text-align: center; }
+  svg text { font-family: "Times New Roman", Times, serif; font-size: 11px; fill: #111; }
+  table { border-collapse: collapse; margin: 0.8em auto; font-size: 10.5pt; break-inside: avoid; }
+  th, td { padding: 2px 11px; text-align: right; } th { border-bottom: 1px solid #111; font-weight: bold; } td:first-child, th:first-child { text-align: left; }
+  table.t tr:last-child td { border-bottom: 1px solid #111; }
+  table.wide { font-size: 8.4pt; } table.wide th, table.wide td { padding: 2px 4px; }
+  caption { caption-side: top; font-size: 10pt; padding-bottom: 3px; }
+  code, .m { font-family: "Menlo", "Courier New", monospace; font-size: 9.5pt; }
+  pre { font: 9pt/1.3 "Menlo", "Courier New", monospace; background: #f6f6f6; border: 1px solid #ddd; padding: 8px 10px; overflow-x: auto; text-align: left; break-inside: avoid; }
+  .eq { text-align: center; margin: 0.7em 0; }
+  .note { border-left: 3px solid #999; padding: 0.1em 0.8em; margin: 0.9em 0; font-size: 10.5pt; background: #fafafa; }
+  .refs { font-size: 10.5pt; padding-left: 2em; } .refs li { margin: 0.25em 0; text-align: left; }
+  a { color: #0b3d91; text-decoration: none; } a:hover { text-decoration: underline; }
+  .topbar { max-width: 8.6in; margin: 0 auto; padding: 10px 0; font: 14px system-ui, sans-serif; display: flex; gap: 16px; justify-content: flex-end; }
+  @media print { html { background: #fff; } body { padding: 0; max-width: none; } .topbar { display: none; } }
+  @media (max-width: 760px) { body { padding: 0.6in 0.35in; text-align: left; } .abstract { margin: 0 0 1em; } }
+</style>
+</head>
+<body>
+<div class="topbar"><a href="index.html">← Home</a><a href="whitepaper.pdf">Download PDF</a><a href="https://github.com/OWNER/qsafecoin">Source code</a></div>
+
+<h1>QSafe Coin: A Post-Quantum Peer-to-Peer Electronic Cash System</h1>
+<p class="author">The QSafe Coin Contributors</p>
+<p class="meta">Draft 0.1 &middot; December 2026 &middot; reference implementation: <span class="m">github.com/OWNER/qsafecoin</span></p>
+
+<div class="abstract"><b>Abstract.</b> A purely peer-to-peer version of electronic cash would allow online payments to be sent directly from one party to another without going through a financial institution. Bitcoin&nbsp;[1] showed that proof-of-work can order transactions without a trusted party, but it proves ownership with elliptic-curve signatures, which a sufficiently large quantum computer can forge from a public key using Shor's algorithm&nbsp;[2]. We propose a system that keeps Bitcoin's consensus and monetary policy unchanged and replaces its ownership proofs with ones that rest only on the security of a hash function: Winternitz one-time signatures&nbsp;[5] organised under a Merkle tree&nbsp;[4], with a standardised lattice-based signature (ML-DSA, FIPS&nbsp;204&nbsp;[8]) as an alternative. An address is a hash commitment, so no public key is revealed until its owner spends. The price is size and state: signatures are 2&ndash;4&nbsp;KB, and a hash-based key may sign only once, which the network itself enforces. We describe the design, measure a reference implementation, and are explicit about what has and has not been analysed.</div>
+
+<h2>1. Introduction</h2>
+<p>Commerce on the Internet has come to rely almost exclusively on financial institutions serving as trusted third parties to process electronic payments. Bitcoin&nbsp;[1] removed the need for that trust: transactions are ordered by a peer-to-peer network that timestamps them into a chain of proof-of-work, and ownership is proven by digital signatures.</p>
+<p>The second half of that design has a known expiry date. Bitcoin signs with ECDSA over the secp256k1 curve; its security is the difficulty of the elliptic-curve discrete logarithm problem, which Shor's algorithm&nbsp;[2] solves in polynomial time on a large fault-tolerant quantum computer. An attacker with such a machine could compute the private key behind any public key the network has seen. Two attacks follow: stealing coins held in outputs whose public keys are already on the chain, and racing an honest payment by deriving the key from the transaction still in the mempool and replacing it before it confirms. Neither attack touches the proof-of-work, which is a hash search: Grover's algorithm&nbsp;[3] offers at best a quadratic speed-up there (Section&nbsp;11).</p>
+<p>What is needed is an electronic payment system based on cryptographic proof that relies on assumptions we believe survive quantum computers, while leaving the rest of Bitcoin's design alone. Hash functions are the most conservative such assumption in cryptography, and signature schemes built from them have been studied since Lamport&nbsp;[11]. This paper describes <i>QSafe Coin</i> (ticker <span class="m">QSC</span>), a currency with Bitcoin's issuance schedule and consensus, secured by hash-based signatures.</p>
+
+<h2>2. Transactions</h2>
+<p>Bitcoin tracks unspent transaction outputs. We track accounts, which makes a payment a single small record and removes the need to combine and split inputs. Each address has three numbers in the ledger: a <i>balance</i>, a <i>nonce</i> counting the payments it has made, and a <i>key floor</i> (Section&nbsp;3.3). A transaction is</p>
+<figure>
+<svg width="560" height="74" viewBox="0 0 560 74" role="img" aria-label="Transaction layout">
+  <g fill="none" stroke="#111" stroke-width="1.2">
+    <rect x="6" y="14" width="86" height="34"/><rect x="92" y="14" width="86" height="34"/><rect x="178" y="14" width="70" height="34"/>
+    <rect x="248" y="14" width="52" height="34"/><rect x="300" y="14" width="60" height="34"/><rect x="360" y="14" width="194" height="34" stroke-width="2"/>
+  </g>
+  <g text-anchor="middle"><text x="49" y="35">from</text><text x="135" y="35">to</text><text x="213" y="35">amount</text><text x="274" y="35">fee</text><text x="330" y="35">nonce</text><text x="457" y="35">signature (Section 3)</text></g>
+  <g text-anchor="middle" fill="#444"><text x="49" y="64">32 B</text><text x="135" y="64">32 B</text><text x="213" y="64">8 B</text><text x="274" y="64">8 B</text><text x="330" y="64">8 B</text><text x="457" y="64">2,356 B (hash-based)</text></g>
+</svg>
+<figcaption>Fig. 1. A transaction. The signature covers the SHA-256 digest of the first five fields.</figcaption>
+</figure>
+<p><span class="m">from</span> is not a public key but a 32-byte hash commitment to one (Section&nbsp;3.2); the signature carries everything needed to check it. Verifying a transaction means recovering the commitment from the signature and comparing it with <span class="m">from</span>. Addresses are displayed in Bech32m&nbsp;[9] with prefix <span class="m">qsc</span>, for example <span class="m">qsc1zmccuwgcsdkmnvwq5qyljekne2h5h0xc3yxrq6dj4axz824y33ks8g8ax9</span>; its checksum detects any single-character error, and its lowercase alphabet is efficient in QR codes, which wallets use to exchange payment requests of the form <span class="m">qsc:ADDRESS?amount=1.5</span>.</p>
+<p>The nonce gives each account a total order of its own payments and defeats replay: a transaction is valid only if its nonce equals the account's current count. The remaining problem, as in Bitcoin, is that a payee cannot verify that the payer did not sign two conflicting payments with the same nonce. We solve it the same way: a network that timestamps transactions into a single agreed history.</p>
+
+<h2>3. Hash-Based Ownership</h2>
+<h3>3.1 One-time signatures</h3>
+<p>We use a Winternitz one-time signature with parameter <i>w</i>&nbsp;=&nbsp;16 in the style of WOTS+&nbsp;[5]. A 256-bit message digest is written as 64 base-16 digits; a 3-digit checksum of the digits&nbsp;(&Sigma;&nbsp;(15&nbsp;&minus;&nbsp;<i>d<sub>i</sub></i>)) is appended, giving <i>L</i>&nbsp;=&nbsp;67 digits. Each digit <i>d<sub>i</sub></i> selects a position on its own hash chain. The secret key element of chain <i>i</i> is derived from the wallet seed, <i>sk<sub>i</sub></i>&nbsp;=&nbsp;H(seed, leaf, <i>i</i>), and the public key element is the chain's end after 15 applications of</p>
+<div class="eq"><i>F</i>(<i>x</i>) = SHA-256( 0x00 &#8214; <i>pub_seed</i> &#8214; <i>i</i> &#8214; <i>step</i> &#8214; (<i>x</i> &oplus; <i>mask<sub>step</sub></i>) ),</div>
+<p>a 51-byte input, so each chain step is a single SHA-256 compression. The signature reveals, for every chain, the element at position <i>d<sub>i</sub></i>. A verifier applies the remaining 15&nbsp;&minus;&nbsp;<i>d<sub>i</sub></i> steps and checks that it reaches the public key. Moving <i>forward</i> along a chain is easy, so a forger could raise a message digit; but raising a digit lowers the checksum, and lowering a checksum digit would require moving a chain <i>backwards</i>, which is a preimage computation.</p>
+
+<h3>3.2 Many keys, one address</h3>
+<p>A one-time key is useless for a currency on its own, so a wallet derives 2<sup><i>h</i></sup> of them and commits to all with a Merkle tree&nbsp;[4]. Leaf <i>j</i> is the hash of key <i>j</i>'s 67 public elements; inner nodes hash their two children together with their level and index. The address is</p>
+<div class="eq"><i>address</i> = SHA-256( 0x10 &#8214; <i>pub_seed</i> &#8214; <i>root</i> ).</div>
+<figure>
+<svg width="560" height="228" viewBox="0 0 560 228" role="img" aria-label="Merkle tree of one-time keys">
+  <g fill="none" stroke="#111" stroke-width="1.2">
+    <rect x="215" y="8" width="130" height="30" stroke-width="2"/>
+    <rect x="95" y="78" width="110" height="30"/><rect x="355" y="78" width="110" height="30" stroke-width="2"/>
+    <rect x="30" y="148" width="100" height="30"/><rect x="170" y="148" width="100" height="30"/><rect x="290" y="148" width="100" height="30" stroke-width="2"/><rect x="430" y="148" width="100" height="30" stroke-dasharray="4 3"/>
+    <path d="M280 38 L150 78 M280 38 L410 78 M150 108 L80 148 M150 108 L220 148 M410 108 L340 148 M410 108 L480 148"/>
+  </g>
+  <g text-anchor="middle"><text x="280" y="27">root &rarr; address</text><text x="150" y="97">node 1,0</text><text x="410" y="97">node 1,1</text>
+  <text x="80" y="167">pk 0</text><text x="220" y="167">pk 1</text><text x="340" y="167">pk 2 (signs)</text><text x="480" y="167">pk 3</text></g>
+  <g text-anchor="middle" fill="#444"><text x="340" y="198">&uarr; 67 WOTS+ chains</text><text x="480" y="198">&uarr; authentication path</text><text x="280" y="221" style="font-size:10px">signature = leaf index &#8214; pub_seed &#8214; 67&times;32 B chain elements &#8214; <tspan font-style="italic">h</tspan>&times;32 B path</text></g>
+</svg>
+<figcaption>Fig. 2. Signing with key 2 of a four-key tree. Bold boxes are what the signature lets a verifier recompute; the dashed sibling is supplied in the path.</figcaption>
+</figure>
+<p>A signature consists of the leaf index, the public seed, the 67 revealed chain elements, and the <i>h</i> sibling hashes on the path to the root, 4&nbsp;+&nbsp;16&nbsp;+&nbsp;67&middot;32&nbsp;+&nbsp;32<i>h</i> bytes: 2,356&nbsp;B for <i>h</i>&nbsp;=&nbsp;6. A verifier completes the chains, hashes them to a leaf, climbs the path to a root, and checks <i>address</i>. Because the address commits to the root rather than exposing a public key, nothing an attacker could attack is published until the owner spends.</p>
+
+<h3>3.3 State, and why the network enforces it</h3>
+<p>A Winternitz key may sign <i>once</i>. Two signatures from the same key reveal chain elements at two different positions; their combination lets an attacker sign further messages whose digits are covered by the revealed positions. Hash-based wallets are therefore stateful, and the state must never move backwards.</p>
+<p>We defend this at two levels. The wallet increments its key counter and writes it to disk atomically (temporary file, then rename; owner-only permissions) <i>before</i> a signature leaves the process. And the network records, for each account, the lowest key index still allowed &mdash; the <i>key floor</i> &mdash; and rejects any transaction signed with a lower one. The key index is deliberately independent of the nonce: if a signed payment is lost (for example, confirmed only on a branch that is later abandoned), the owner can sign the same nonce again with a fresh key instead of being locked out. The consensus rule cannot un-publish a signature, though: restoring a wallet from an old backup while an earlier payment is still pending can re-use a key that has already signed. Wallets must synchronise their counter with the chain's key floor before signing, and users must treat wallet files as non-copyable.</p>
+
+<h3>3.4 A stateless alternative</h3>
+<p>The system also accepts ML-DSA-44&nbsp;[8], the lattice signature standardised by NIST as FIPS&nbsp;204. Its address is SHA-256(0x11 &#8214; <i>public key</i>); the 1,312-byte public key and 2,420-byte signature accompany every transaction. It has no state and no key budget, at the cost of resting on structured-lattice assumptions that are younger than hash functions. Both kinds of address coexist, and a verifier dispatches on the signature type.</p>
+
+<div class="note"><b>What is and is not claimed.</b> The security of the hash-based construction reduces to properties of SHA-256 (preimage and second-preimage resistance and the behaviour of the keyed chain function). Our chain function is a single-compression instantiation of the WOTS+ idea with a 16-byte public seed; it follows the structure of&nbsp;[5] but has <i>not</i> been independently analysed, and is not interoperable with XMSS (RFC&nbsp;8391&nbsp;[6]). A production deployment should use a standardised scheme: XMSS or LMS (NIST SP&nbsp;800-208&nbsp;[7]) or SLH-DSA (FIPS&nbsp;205&nbsp;[10]).</div>
+
+<h2>4. Timestamp Server</h2>
+<p>As in Bitcoin, a timestamp server works by taking a hash of a block of items to be timestamped and widely publishing the hash. Each block's header contains the previous block's hash, so each timestamp includes all the previous ones. The header is 92 bytes: height (8), previous hash (32), time (8), difficulty in bits (4), a body commitment (32) and the nonce (8). The body commitment is SHA-256(<i>miner</i> &#8214; <i>tx_root</i>), where <i>tx_root</i> is a Merkle root over transaction ids that also commits to the transaction count, which closes the duplicate-leaf ambiguity of simple odd-node duplication.</p>
+<figure>
+<svg width="560" height="120" viewBox="0 0 560 120" role="img" aria-label="Chain of blocks">
+  <g fill="none" stroke="#111" stroke-width="1.3">
+    <rect x="12" y="12" width="150" height="76"/><rect x="205" y="12" width="150" height="76"/><rect x="398" y="12" width="150" height="76"/>
+    <path d="M162 50 L205 50 M355 50 L398 50"/><path d="M198 45 L205 50 L198 55 M391 45 L398 50 L391 55" fill="#111"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="87" y="30" font-weight="bold">Block</text><text x="87" y="48">Prev Hash &#8214; Nonce</text><text x="87" y="66">Body = H(miner &#8214; Tx root)</text><text x="87" y="82" fill="#444" font-size="10">&#9660; Tx, Tx, &hellip;</text>
+    <text x="280" y="30" font-weight="bold">Block</text><text x="280" y="48">Prev Hash &#8214; Nonce</text><text x="280" y="66">Body = H(miner &#8214; Tx root)</text><text x="280" y="82" fill="#444" font-size="10">&#9660; Tx, Tx, &hellip;</text>
+    <text x="473" y="30" font-weight="bold">Block</text><text x="473" y="48">Prev Hash &#8214; Nonce</text><text x="473" y="66">Body = H(miner &#8214; Tx root)</text><text x="473" y="82" fill="#444" font-size="10">&#9660; Tx, Tx, &hellip;</text>
+  </g>
+  <text x="280" y="112" text-anchor="middle" fill="#444">Each block's hash must begin with <tspan font-style="italic">bits</tspan> zero bits</text>
+</svg>
+<figcaption>Fig. 3. The chain of blocks.</figcaption>
+</figure>
+
+<h2>5. Proof-of-Work</h2>
+<p>We keep Bitcoin's proof-of-work: scanning for a nonce such that the block hash, a single SHA-256, begins with a required number of zero bits. The average work grows exponentially with the number of zero bits and is verified by executing a single hash. Because the nonce occupies the last 8 bytes of the header, the first 64 bytes are compressed once and reused; each attempt is one compression. The reference miner reaches about 110&nbsp;MH/s on one laptop CPU. The valid chain is the one with the greatest cumulative work, &Sigma;&nbsp;2<sup>bits</sup>, not the greatest length.</p>
+<p>To keep blocks near the target spacing as hardware improves, difficulty is retargeted every 2016 blocks (<span class="m">--chain btc</span>) by comparing the window's actual duration with the intended one. Like Bitcoin it moves at most 4&times; per retarget; unlike Bitcoin's continuous target it moves in whole bits, +1 for each factor of two the window was too fast and &minus;1 for each factor of two too slow.</p>
+
+<h2>6. Network</h2>
+<p>The steps to run the network are those of Bitcoin:</p>
+<ol>
+<li>New transactions are broadcast to all nodes.</li>
+<li>Each node collects new transactions into a block, highest fee first.</li>
+<li>Each node works on finding a proof-of-work for its block.</li>
+<li>When a node finds a proof-of-work, it broadcasts the block to all nodes.</li>
+<li>Nodes accept the block only if all transactions in it are valid &mdash; correct signature, expected nonce, unused key, sufficient balance &mdash; and not already spent.</li>
+<li>Nodes express their acceptance by working on the next block, using the hash of the accepted block as the previous hash.</li>
+</ol>
+<p>Nodes always consider the chain with the most work to be correct. When a node adopts a heavier branch it returns the transactions that were confirmed only on the abandoned branch to its mempool, so a payment is not lost because its block lost a race. Block-template and block-submission endpoints let miners run apart from the node, as with Bitcoin's <span class="m">getblocktemplate</span>.</p>
+
+<h2>7. Incentive</h2>
+<p>By convention the miner of each block is paid a subsidy plus the block's fees. The subsidy is 50&nbsp;QSC and halves every 210,000 blocks, using the same integer shift as Bitcoin, so the total supply is exactly 2,099,999,997,690,000 base units (1&nbsp;QSC&nbsp;=&nbsp;10<sup>8</sup> units): 20,999,999.9769&nbsp;QSC, the same cap as Bitcoin. Rewards become spendable only after a maturity period (100 blocks on the <span class="m">btc</span> profile), so a reorganisation cannot invalidate coins that were already spent downstream. The incentive argument is Bitcoin's: a participant able to assemble more than half the work would find it more profitable to play by the rules than to undermine the system that protects his own wealth.</p>
+
+<h2>8. State, Storage and Verification Cost</h2>
+<p>Account state is proportional to the number of active addresses, not to the transaction history, so there is no need to prune spent outputs. Post-quantum authentication, however, is not free:</p>
+<table class="t">
+<caption>Table 1. Transaction sizes (88-byte body plus authentication).</caption>
+<tr><th>Signature</th><th>Authentication</th><th>Transaction</th><th>Verify (1 core)</th></tr>
+<tr><td>XMSS-style, <i>h</i>&nbsp;=&nbsp;6</td><td>2,356&nbsp;B</td><td>2,444&nbsp;B</td><td>&asymp;&nbsp;41&nbsp;&micro;s</td></tr>
+<tr><td>XMSS-style, <i>h</i>&nbsp;=&nbsp;10</td><td>2,484&nbsp;B</td><td>2,572&nbsp;B</td><td>&asymp;&nbsp;41&nbsp;&micro;s</td></tr>
+<tr><td>ML-DSA-44</td><td>3,732&nbsp;B</td><td>3,820&nbsp;B</td><td>&asymp;&nbsp;176&nbsp;&micro;s</td></tr>
+</table>
+<p>A transaction is therefore roughly an order of magnitude larger than a typical Bitcoin transaction of a few hundred bytes. With the Bitcoin-like profile's cap of 1,000 transactions per block, a full block is 2.4&ndash;3.8&nbsp;MB and throughput is about 1.7 transactions per second. Timings were measured with the reference implementation on one Apple-silicon laptop and are indicative only; verification parallelises across transactions. A light client can follow the chain from 92-byte headers, about 4.8&nbsp;MB per year. It cannot yet verify balances, because headers do not commit to account state; adding a state root is future work.</p>
+
+<h2>9. Key Budgets</h2>
+<p>Bitcoin spends effort combining and splitting value because its outputs are indivisible. Here a single balance can be spent in any amounts, but a hash-based address can sign only 2<sup><i>h</i></sup> times. A wallet with <i>h</i>&nbsp;=&nbsp;10 can make 1,024 payments; generating it costs 2<sup><i>h</i></sup>&middot;67&middot;15 hash evaluations (about one million for <i>h</i>&nbsp;=&nbsp;10, a fraction of a second on all cores). When a wallet is nearly exhausted its owner creates a new address and moves the balance, which costs one transaction. ML-DSA addresses have no budget.</p>
+
+<h2>10. Privacy</h2>
+<p>The traditional privacy model limits access to information to the parties involved and the trusted third party; Bitcoin publishes all transactions but keeps identities anonymous by using fresh keys. Our account model gives up some of that: every payment from an address is linked to the same account record, and a hash-based address is reused up to 2<sup><i>h</i></sup> times by construction. Users who need unlinkability should use a separate address for each counterparty. We do not claim stronger privacy than Bitcoin; we claim only that public keys are not disclosed before they are used.</p>
+
+<h2>11. Calculations</h2>
+<p><b>Honest chain against an attacker.</b> Because proof-of-work and the longest-chain rule are unchanged, Nakamoto's analysis&nbsp;[1] carries over unchanged. An attacker controlling a fraction <i>q</i> of the work, with <i>p</i>&nbsp;=&nbsp;1&nbsp;&minus;&nbsp;<i>q</i>, catches up from <i>z</i> blocks behind with probability</p>
+<div class="eq"><i>P</i> = 1 &minus; &sum;<sub><i>k</i>=0</sub><sup><i>z</i></sup> ( &lambda;<sup><i>k</i></sup> <i>e</i><sup>&minus;&lambda;</sup> / <i>k</i>! ) ( 1 &minus; (<i>q</i>/<i>p</i>)<sup><i>z</i>&minus;<i>k</i></sup> ),&nbsp;&nbsp;&nbsp;&nbsp;&lambda; = <i>z</i> <i>q</i>/<i>p</i>.</div>
+<p>We evaluated it with a short script. Results for <i>q</i>&nbsp;=&nbsp;0.1:</p>
+<table class="t wide">
+<tr><th><i>z</i></th><td>0</td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td><td>8</td><td>9</td><td>10</td></tr>
+<tr><th><i>P</i></th><td>1.0000000</td><td>0.2045873</td><td>0.0509779</td><td>0.0131722</td><td>0.0034552</td><td>0.0009137</td><td>0.0002428</td><td>0.0000647</td><td>0.0000173</td><td>0.0000046</td><td>0.0000012</td></tr>
+</table>
+<p>and for <i>q</i>&nbsp;=&nbsp;0.3:</p>
+<table class="t wide">
+<tr><th><i>z</i></th><td>0</td><td>5</td><td>10</td><td>15</td><td>20</td><td>25</td><td>30</td><td>35</td><td>40</td><td>45</td><td>50</td></tr>
+<tr><th><i>P</i></th><td>1.0000000</td><td>0.1773523</td><td>0.0416605</td><td>0.0101008</td><td>0.0024804</td><td>0.0006132</td><td>0.0001522</td><td>0.0000379</td><td>0.0000095</td><td>0.0000024</td><td>0.0000006</td></tr>
+</table>
+<p>Solving for <i>P</i>&nbsp;&lt;&nbsp;0.1%, the number of confirmations <i>z</i> needed is:</p>
+<table class="t">
+<tr><th><i>q</i></th><td>0.10</td><td>0.15</td><td>0.20</td><td>0.25</td><td>0.30</td><td>0.35</td><td>0.40</td><td>0.45</td></tr>
+<tr><th><i>z</i></th><td>5</td><td>8</td><td>11</td><td>15</td><td>24</td><td>41</td><td>89</td><td>340</td></tr>
+</table>
+<p><b>Signatures against a quantum adversary.</b> Shor's algorithm has no purchase on a hash-based address: there is no group structure to exploit, and the public key is committed to, not published. The best known generic quantum attack on an <i>n</i>-bit preimage or second-preimage is Grover search, about 2<sup><i>n</i>/2</sup> evaluations, so SHA-256's 256-bit outputs give roughly 128 bits of quantum security against inverting a chain. Forging a signature must also defeat the checksum; breaking the Merkle commitment needs a second preimage of an inner node. The 16-byte public seed is a public randomiser rather than a secret, but its length bounds multi-target savings and a conservative deployment would use 32 bytes.</p>
+<p><b>Proof-of-work against a quantum adversary.</b> Grover's algorithm lets a quantum miner find a nonce for a <i>b</i>-bit target in about 2<sup><i>b</i>/2</sup> sequential quantum hash evaluations instead of 2<sup><i>b</i></sup> classical ones. Grover search parallelises poorly (<i>k</i> machines give only a &radic;<i>k</i> speed-up) and each evaluation requires an error-corrected circuit, so the practical advantage over classical ASICs is unclear. We assume at worst a quadratic one: because difficulty is retargeted to the observed hash rate, quantum miners would raise difficulty for everyone rather than break consensus, with the real risk being centralisation. This matches how Bitcoin's PoW would fare, and we make no stronger claim.</p>
+
+<h2>12. Implementation Status and Limitations</h2>
+<p>A reference implementation in Rust (about 2,500 lines, with a command-line tool, a web wallet with QR payments, and a 68-test suite at 100% line and function coverage) accompanies this paper. It is a prototype and <b>has not been audited</b>. Known limitations:</p>
+<ul>
+<li>Block timestamps are only required not to decrease; there is no future-time limit or median-time-past rule, so a miner can skew retargeting.</li>
+<li>The peer protocol is unauthenticated, has no peer discovery, rate limiting or eviction policy, and transfers whole blocks as JSON.</li>
+<li>Wallet files hold the seed unencrypted (owner-only permissions on Unix). Copying or restoring one can cause key re-use (Section&nbsp;3.3).</li>
+<li>The hash-chain construction is not a standardised scheme (Section&nbsp;3.4); balances cannot yet be verified by light clients; there are no scripts, multisignatures or time locks.</li>
+<li>The default <span class="m">fast</span> profile (10-second blocks, 20-block retarget) exists for experiments; only <span class="m">--chain btc</span> uses Bitcoin's schedule, and no public network is operated.</li>
+</ul>
+
+<h2>13. Conclusion</h2>
+<p>We have proposed a system for electronic transactions that keeps Bitcoin's consensus and monetary policy and moves the security of ownership from elliptic-curve mathematics to hash functions. Nodes vote with their CPU power, and any rules and incentives can be enforced with this consensus mechanism as before. The cost is paid in bytes and in state management: signatures are an order of magnitude larger, and a wallet must never reuse a key. We believe that is a reasonable price for coins whose ownership cannot be forged by a quantum computer, and we invite review of both the design and its reference implementation.</p>
+
+<h2>References</h2>
+<ol class="refs">
+<li>S. Nakamoto, &ldquo;Bitcoin: A Peer-to-Peer Electronic Cash System,&rdquo; 2008. <a href="https://bitcoin.org/bitcoin.pdf">bitcoin.org/bitcoin.pdf</a></li>
+<li>P. W. Shor, &ldquo;Algorithms for quantum computation: discrete logarithms and factoring,&rdquo; <i>Proc. 35th FOCS</i>, 1994.</li>
+<li>L. K. Grover, &ldquo;A fast quantum mechanical algorithm for database search,&rdquo; <i>Proc. 28th STOC</i>, 1996.</li>
+<li>R. C. Merkle, &ldquo;A certified digital signature,&rdquo; <i>CRYPTO '89</i>, 1989.</li>
+<li>A. H&uuml;lsing, &ldquo;W-OTS+ &mdash; Shorter signatures for hash-based signature schemes,&rdquo; <i>AFRICACRYPT 2013</i>.</li>
+<li>A. H&uuml;lsing, D. Butin, S.-L. Gazdag, J. Rijneveld, A. Mohaisen, &ldquo;XMSS: eXtended Merkle Signature Scheme,&rdquo; RFC&nbsp;8391, 2018.</li>
+<li>D. Cooper et&nbsp;al., &ldquo;Recommendation for Stateful Hash-Based Signature Schemes,&rdquo; NIST SP&nbsp;800-208, 2020.</li>
+<li>NIST, &ldquo;Module-Lattice-Based Digital Signature Standard,&rdquo; FIPS&nbsp;204, 2024.</li>
+<li>P. Wuille, &ldquo;Bech32m format for v1+ witness addresses,&rdquo; BIP&nbsp;350, 2020.</li>
+<li>NIST, &ldquo;Stateless Hash-Based Digital Signature Standard,&rdquo; FIPS&nbsp;205, 2024.</li>
+<li>L. Lamport, &ldquo;Constructing digital signatures from a one-way function,&rdquo; SRI Technical Report CSL-98, 1979.</li>
+</ol>
+</body>
+</html>

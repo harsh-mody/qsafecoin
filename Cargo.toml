@@ -1,0 +1,33 @@
+[package]
+name = "qsafecoin"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "QSafe Coin: a post-quantum, Bitcoin-style cryptocurrency (hash-based XMSS and ML-DSA signatures) with a CLI, web UI and QR payments"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/OWNER/qsafecoin"
+homepage = "https://OWNER.github.io/qsafecoin"
+documentation = "https://OWNER.github.io/qsafecoin/whitepaper.html"
+keywords = ["cryptocurrency", "post-quantum", "blockchain", "xmss", "ml-dsa"]
+categories = ["cryptography", "command-line-utilities"]
+exclude = ["/target", "/wallets", "/demo", "/docs", "*.jsonl", "/.github"]
+
+[dependencies]
+fips204 = "0.5.0"
+getrandom = "0.4.4"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+qrcode = { version = "0.15.0", default-features = false }
+rqrr = "0.11.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+# no panic = "abort": a bug in one connection thread must not take the whole node down
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)', 'cfg(coverage_nightly)'] }

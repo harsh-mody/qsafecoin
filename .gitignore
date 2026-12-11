@@ -1,0 +1,21 @@
+# build output
+/target
+
+# SECRETS: wallet files contain your private seed. NEVER commit them.
+/wallets/
+/demo/
+wallets/
+*.wallet.json
+alice.json
+bob.json
+miner.json
+
+# local chain data
+*.jsonl
+chain.jsonl
+
+# editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

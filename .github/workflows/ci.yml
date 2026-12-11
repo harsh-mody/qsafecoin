@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test --locked
+
+  coverage:
+    name: Coverage (100% lines and functions)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - run: cargo llvm-cov --locked --ignore-filename-regex 'main.rs|tests/' --fail-under-lines 100 --fail-under-functions 100
+
+  web-ui-qr:
+    name: Web UI QR round-trip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked
+      - name: Generate QR codes with the page's own libraries and decode them again
+        run: |
+          ./target/debug/qsafecoin wallet new "$RUNNER_TEMP/a.json" --scheme mldsa > "$RUNNER_TEMP/a.out"
+          ./target/debug/qsafecoin wallet new "$RUNNER_TEMP/b.json" > "$RUNNER_TEMP/b.out"
+          node tests/js/qr_roundtrip.js \
+            "$(sed -n 's/^Address: //p' "$RUNNER_TEMP/a.out")" \
+            "$(sed -n 's/^Address: //p' "$RUNNER_TEMP/b.out")"
+
+  windows-build:
+    name: Build (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - run: ./target/release/qsafecoin.exe --version
