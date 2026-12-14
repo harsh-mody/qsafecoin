@@ -58,6 +58,9 @@ jobs:
   publish:
     name: Publish release
     needs: build
+    # Publish whatever platforms built, even if one failed (e.g. GitHub's macOS runners were unavailable);
+    # a missing platform can be added to the release afterwards. Skip only if the run was cancelled.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
